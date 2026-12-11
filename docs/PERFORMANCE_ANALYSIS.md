@@ -14,7 +14,7 @@ A measured review of the PostgreSQL database and the JDBC layer:
 
 ## Summary
 
-- **There is no genuine bottleneck in the SQL at the centre's real size.** Every business question and DAO query runs in under 1 ms. The only exception is the double-booking lookup, at about 2.5 ms.
+- **There is no genuine bottleneck in the SQL at the centre's real size.** Every business question and DAO query runs in under 1 ms. The only exception is the double-booking lookup, at 2.2–2.5 ms.
 - **Two real problems were found and fixed:**
   1. **No planner statistics.** No table had ever been analysed, so the planner was guessing table sizes and was wrong by up to 300 times. The tables are too small for autovacuum to analyse them on its own.
   2. **Name lookups scan the whole student table.** Q4 and Q5 find a student by `full_name`, which had no index. That cost grows with the number of students.
@@ -125,7 +125,7 @@ Alternatives measured, warm session, before VACUUM:
 
 **When to revisit:** if many years of history make these reports slow, the better options are:
 - a partial covering index for attended participations only;
-- archiving or range-partitioning old sessions by period;
+- summary tables for closed months, refreshed from the history. The history itself must stay: the design never deletes sessions, rates or audit entries (MODEL.md AMB-16, DR-13), and partitioning `tutoring_session` by date would weaken the double-booking exclusion constraint: on a partitioned table it must compare the partition key with equality, so it would miss overlaps between partitions;
 - the covering index plus an SSD-tuned `random_page_cost`, set at database level once the storage is known.
 
 ### 4.2 Students are looked up by name with a full scan
@@ -224,7 +224,7 @@ The migration was run on `brightpath_tutoring`, on the test database and on the 
 | Data and rules on `brightpath_tutoring` | The same 118 constraints and 23 triggers; `tutoring_session` and `session_participant` contents identical (MD5 of all rows); audit log still 152 entries |
 | `sql/tests/validate_schema_rejections.sql` | 55 of 55 invalid changes still rejected |
 | `sql/tests/validate_seed.sql` on `brightpath_tutoring` | 37 PASS, 1 FAIL. Check 36 expects no audit entries from anyone but the import, and finds 28: the JDBC demonstration runs from Task 7, recorded under `centre.manager`. The audit log is append-only, so these are permanent. The count was 152 before and after this task. It reflects the database's history, not the migration. |
-| Fresh build in a throwaway database: `schema.sql`, `load_raw_csv.sql`, `seed.sql` | All ran cleanly. `validate_seed.sql` gave 38 of 38 PASS. All 15 `validate_schema.sql` values matched. 55 of 55 rejections. Statistics present straight after seeding. Business-question output identical to production. The database was then dropped. |
+| Fresh build in a throwaway database: `schema.sql`, `load_raw_csv.sql`, `seed.sql` | All ran cleanly once `raw_brightpath` existed. On an empty database `load_raw_csv.sql` stopped at its first line, `DROP SCHEMA` without `IF EXISTS`; this was fixed in the final audit (FINAL_PROJECT_AUDIT.md). `validate_seed.sql` gave 38 of 38 PASS. All 15 `validate_schema.sql` values matched. 55 of 55 rejections. Statistics present straight after seeding. Business-question output identical to production. The database was then dropped. |
 | JUnit: `./mvnw clean verify` | 51 of 51 unit tests and 40 of 40 integration tests passed; `BUILD SUCCESS`; jar built |
 | JDBC application | `Main` ran to "Finished." against the synthetic database, so the real audit log got no new demonstration entries |
 
@@ -241,9 +241,9 @@ The migration was run on `brightpath_tutoring`, on the test database and on the 
 1. **Add a connection pool.** For example, HikariCP behind `ConnectionProvider`. This is the largest measured cost (section 4.4).
 2. **Enable `pg_stat_statements`.** Review the most frequent and slowest statements monthly, rather than guessing.
 3. **Watch statistics and vacuuming.** Check `pg_stat_user_tables` for last analyse and vacuum times, and dead rows. Run `ANALYZE` after any bulk load, as the seed now does.
-4. **Review index usage after a few months of real use.** Use `pg_stat_user_indexes`, then consider removing indexes that are never scanned: for example, one of `tutoring_session_subject_idx` or `tutoring_session_tutor_subject_idx`. Index sizes are on the same view.
+4. **Review index usage after a few months of real use.** Use `pg_stat_user_indexes` to see which indexes are scanned and how large they are. An index with no scans is a candidate for review, not for automatic removal. Indexes that back a foreign key, such as `tutoring_session_tutor_subject_idx` and `tutoring_session_subject_idx`, also serve the checks the database makes when a referenced row is deleted or changed (DDL_DESIGN §4.2), so keep them.
 5. **Set `random_page_cost` for the actual storage.** About 1.1 on SSD, set per database. Re-test Q1–Q3 with the covering index from section 4.1 at the same time.
-6. **Plan for history growth.** Once the reports slow down, consider partitioning or archiving sessions, participations and audit entries by period. `audit_log` grows about three times faster than sessions: 265,615 entries for 83,540 sessions here.
+6. **Plan for history growth.** Once the reports slow down, consider monthly summary tables or a separate reporting copy. Sessions, participations, rates and audit entries are kept permanently by design, so they are not archived away or deleted. `audit_log` grows about three times faster than sessions: 265,615 entries for 83,540 sessions here.
 7. **Log slow queries.** Set `log_min_duration_statement` to around 200 ms to catch regressions.
 
 ## 9. Reproducing the measurements

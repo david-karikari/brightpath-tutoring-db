@@ -1,4 +1,111 @@
-# Bright Path Tutoring Centre: Data and Business Questions
+# Bright Path Tutoring Centre: Database Fundamentals Lab
+
+A PostgreSQL database for Bright Path Tutoring Centre, migrated from the supplied CSV exports. It comes with:
+- the SQL answers to the five business questions;
+- a JDBC data-access layer for students and tutors, with JUnit tests;
+- a performance analysis.
+
+The original starter material is kept unchanged below ([Lab starter material](#lab-starter-material)).
+
+## Where to find each deliverable
+
+| Deliverable | Files |
+|---|---|
+| Data model: conceptual and logical ERDs, ambiguity log, normalisation, history and audit strategy | [`MODEL.md`](MODEL.md), [`docs/erd/conceptual-erd.svg`](docs/erd/conceptual-erd.svg), [`docs/erd/logical-erd.svg`](docs/erd/logical-erd.svg) |
+| Assessment of the existing records | [`docs/EXISTING_SYSTEM_ASSESSMENT.md`](docs/EXISTING_SYSTEM_ASSESSMENT.md), [`investigation/`](investigation) |
+| Design rationale and the improvement beyond the brief | [`docs/DESIGN_RATIONALE.md`](docs/DESIGN_RATIONALE.md) |
+| Schema (DDL) | [`sql/schema.sql`](sql/schema.sql), [`docs/DDL_DESIGN.md`](docs/DDL_DESIGN.md) |
+| Seed data migrated from the CSVs | [`sql/seed.sql`](sql/seed.sql), [`docs/SEED_DATA.md`](docs/SEED_DATA.md) |
+| Business-question SQL and results | [`sql/business_questions.sql`](sql/business_questions.sql), [`docs/BUSINESS_QUESTIONS_RESULTS.md`](docs/BUSINESS_QUESTIONS_RESULTS.md) |
+| JDBC data-access layer and demo | [`src/main/java`](src/main/java), [`docs/JDBC_IMPLEMENTATION.md`](docs/JDBC_IMPLEMENTATION.md) |
+| Tests | [`src/test/java`](src/test/java), [`sql/tests/`](sql/tests), [`docs/TESTING.md`](docs/TESTING.md) |
+| Performance analysis | [`docs/PERFORMANCE_ANALYSIS.md`](docs/PERFORMANCE_ANALYSIS.md), [`sql/performance_indexes.sql`](sql/performance_indexes.sql), [`sql/performance/`](sql/performance) |
+| Final audit | [`docs/FINAL_PROJECT_AUDIT.md`](docs/FINAL_PROJECT_AUDIT.md), [`docs/REQUIREMENTS_TRACEABILITY.md`](docs/REQUIREMENTS_TRACEABILITY.md) |
+
+## Building the database
+
+**Requirements:** PostgreSQL 17 or later, with `psql` on the PATH. The commands below connect as `postgres` on `localhost:5432`.
+
+**Passwords:** no password is stored in this repository. Supply yours through psql's prompt or your pgpass file.
+
+Run each command from the project folder:
+
+```powershell
+psql -h localhost -U postgres -d postgres -c "CREATE DATABASE brightpath_tutoring"
+```
+
+```powershell
+psql -h localhost -U postgres -d brightpath_tutoring -v ON_ERROR_STOP=1 -f investigation/sql/load_raw_csv.sql
+```
+
+```powershell
+psql -h localhost -U postgres -d brightpath_tutoring -v ON_ERROR_STOP=1 -f sql/schema.sql
+```
+
+```powershell
+psql -h localhost -U postgres -d brightpath_tutoring -v ON_ERROR_STOP=1 -f sql/seed.sql
+```
+
+What the steps do:
+1. **Load the CSVs.** `load_raw_csv.sql` copies the three CSV files, unchanged, into a staging schema, `raw_brightpath`.
+2. **Create the schema.** `schema.sql` creates schema `brightpath`. It includes the double-booking exclusion constraint and the triggers that protect history.
+3. **Migrate the data.** `seed.sql` migrates the data into `brightpath`.
+
+Then check the build and answer the questions:
+
+```powershell
+psql -h localhost -U postgres -d brightpath_tutoring -f sql/tests/validate_seed.sql
+```
+
+```powershell
+psql -h localhost -U postgres -d brightpath_tutoring -f sql/tests/validate_schema_rejections.sql
+```
+
+```powershell
+psql -h localhost -U postgres -d brightpath_tutoring -f sql/business_questions.sql
+```
+
+What to expect:
+- **`validate_seed.sql`:** every row should say PASS.
+  - Run it straight after the seed. Check 36 expects every audit entry to come from the import.
+  - Each run of the Java demo adds four permanent audit entries, and the audit log cannot be edited. Check 36 then reports FAIL.
+- **`validate_schema_rejections.sql`:** every one of its 55 invalid changes should end in the error named in the file.
+- **`business_questions.sql`:** prints the answers recorded in `docs/BUSINESS_QUESTIONS_RESULTS.md`.
+
+**Existing database:** if `brightpath_tutoring` was built before the performance work, apply [`sql/performance_indexes.sql`](sql/performance_indexes.sql) once. A new build already includes it.
+
+## Running the Java demo and tests
+
+**Requirements:** JDK 21 or later. Maven is not needed, because the wrapper (`mvnw`) downloads it.
+
+1. Create your local configuration:
+
+   ```powershell
+   Copy-Item config/database.properties.example config/database.properties
+   ```
+
+   - `config/database.properties` is ignored by Git.
+   - Leave `db.password` empty to use your pgpass file, or set `BRIGHTPATH_DB_PASSWORD` in the environment.
+
+2. Run the demo:
+
+   ```powershell
+   ./mvnw compile exec:java
+   ```
+
+   It creates, reads, updates, deactivates and deletes a new student and a new tutor. It then shows the database refusing to delete records that have history.
+
+3. **Tests:** to run them, create the test database first (see [`docs/TESTING.md`](docs/TESTING.md)):
+
+   ```powershell
+   ./mvnw clean verify
+   ```
+
+   This runs the unit tests and the database integration tests.
+
+---
+
+## Lab starter material
 
 Starter materials for the **Database Fundamentals** applied lab. Read the lab brief
 alongside these files; it explains the business and how your work is assessed.

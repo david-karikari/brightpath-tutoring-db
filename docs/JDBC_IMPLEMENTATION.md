@@ -14,7 +14,7 @@ A small Java application that reads and changes the existing `brightpath` Postgr
 - **Both are central to the business.** Every session has one tutor, and every booking, rate and attendance record belongs to a student. All five business questions start from one of them.
 - **Their relationships decide what CRUD may do.** Both have long histories in other tables, protected by `ON DELETE RESTRICT`:
   - a student is referenced by `student_rate` and `session_participant`;
-  - a tutor is referenced by `tutoring_session` and `tutor_subject`.
+  - a tutor is referenced by `tutor_subject`, and through it by `tutoring_session`, whose (`tutor_id`, `subject_id`) refers to `tutor_subject`.
 
   Deleting either would destroy the records that bills, attendance and audits rely on. The DAOs therefore have to handle a delete the database refuses, and offer deactivation (`is_active`) as the supported alternative.
 - **Each shows a different kind of relationship:**
