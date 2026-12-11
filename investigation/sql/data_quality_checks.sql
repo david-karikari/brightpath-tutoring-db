@@ -1,19 +1,8 @@
--- =====================================================================
 -- Bright Path Tutoring Centre - data-quality checks on the CSV exports
---
--- Needs raw_brightpath loaded (load_raw_csv.sql). Read-only: problem rows
--- are listed, never changed. Check IDs (DQ-xx) match
--- docs/EXISTING_SYSTEM_ASSESSMENT.md.
---
--- In pgAdmin: run the SET line once, then highlight one query and press
--- F5 (when a whole file is run, pgAdmin only shows the last result).
--- =====================================================================
 
 SET search_path TO raw_brightpath;
 
 -- DQ-00 Every raw value can be read as its intended type
--- Uses pg_input_is_valid (PostgreSQL 16+). A non-zero count means the
--- typed views would fail and the value needs investigating.
 SELECT 'sessions.session_id integer'          AS check_name, count(*) FILTER (WHERE NOT pg_input_is_valid(session_id, 'integer'))            AS invalid_values FROM sessions
 UNION ALL SELECT 'sessions.scheduled_for timestamp',   count(*) FILTER (WHERE NOT pg_input_is_valid(scheduled_for, 'timestamp')) FROM sessions
 UNION ALL SELECT 'sessions.duration_min integer',      count(*) FILTER (WHERE NOT pg_input_is_valid(duration_min, 'integer')) FROM sessions
@@ -38,9 +27,6 @@ SELECT status, count(*) AS rows
 FROM v_sessions GROUP BY status ORDER BY rows DESC, status;
 
 -- DQ-02a Tutor double-booking: same tutor, overlapping time slots (all statuses shown)
--- Slot = [scheduled_for, scheduled_for + duration_min). Pairs are listed
--- whatever their status; both_went_ahead says whether neither row was
--- CANCELLED or RESCHEDULED, i.e. the tutor really was in two places.
 SELECT a.tutor,
        a.session_id  AS session_a, a.student_name AS student_a, a.subject AS subject_a, a.status AS status_a,
        b.session_id  AS session_b, b.student_name AS student_b, b.subject AS subject_b, b.status AS status_b,
@@ -126,9 +112,6 @@ GROUP BY r.raw_row_no, r.student_name, r.old_rate_ghs, r.new_rate_ghs, r.effecti
 ORDER BY r.student_name;
 
 -- DQ-04c Sessions whose exported rate differs from the rate in force on the session date
--- Rate in force: for students in rate_changes, old_rate before
--- effective_from and new_rate from it. Students with no logged change
--- cannot be checked (no history exists), so they are not listed here.
 SELECT s.session_id, s.student_name, s.scheduled_for::date AS session_date, s.status,
        s.hourly_rate_ghs AS rate_in_export,
        CASE WHEN s.scheduled_for::date < r.effective_from THEN r.old_rate_ghs ELSE r.new_rate_ghs END AS rate_in_force,
@@ -141,8 +124,6 @@ WHERE s.hourly_rate_ghs
 ORDER BY s.scheduled_for;
 
 -- DQ-04d Students with more than one logged change, or a change that does not follow the previous one
--- Checks that each logged change starts from the rate the previous change
--- ended on. With at most one change per student there is nothing to chain.
 SELECT student_name, count(*) AS logged_changes
 FROM v_rate_changes GROUP BY student_name HAVING count(*) > 1;
 
@@ -184,15 +165,12 @@ SELECT 'email (ignoring case)', lower(guardian_email), string_agg(DISTINCT stude
 FROM v_sessions GROUP BY lower(guardian_email) HAVING count(DISTINCT student_name) > 1;
 
 -- DQ-06c Contact value formats
--- Ghana mobile numbers are 10 digits starting with 0. The email check is
--- a simple shape test, not full validation.
 SELECT count(*) FILTER (WHERE guardian_phone !~ '^0[0-9]{9}$')            AS phones_not_10_digits_starting_0,
        count(*) FILTER (WHERE guardian_email !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$') AS emails_wrong_shape,
        count(*) FILTER (WHERE guardian_email <> lower(guardian_email))     AS emails_with_upper_case
 FROM v_sessions;
 
 -- DQ-06d Person names that collide across roles
--- A guardian whose recorded name is identical to a tutor's name.
 SELECT DISTINCT s.guardian_name AS name, 'guardian of ' || s.student_name AS role_1, 'tutor' AS role_2
 FROM v_sessions s
 WHERE s.guardian_name IN (SELECT tutor FROM tutors);
@@ -229,9 +207,6 @@ HAVING count(*) > 1
 ORDER BY student_name;
 
 -- DQ-08a Rescheduling links: each row with rescheduled_from, matched to the row it replaced
--- The export has no reference to the earlier row; the only link is the
--- old date-time. A predecessor is a row for the same student, tutor and
--- subject whose scheduled_for equals rescheduled_from.
 SELECT r.session_id                      AS session_id,
        r.scheduled_for, r.status, r.rescheduled_from,
        p.session_id                      AS predecessor_session_id,
@@ -247,7 +222,6 @@ ORDER BY r.scheduled_for;
 
 -- DQ-08b Rescheduling chains reconstructed end to end
 WITH RECURSIVE chain AS (
-    -- chain heads: rows that replaced nothing but were themselves replaced
     SELECT h.session_id AS head_id, h.session_id, h.scheduled_for, h.status, 1 AS step
     FROM v_sessions h
     WHERE h.rescheduled_from IS NULL
@@ -290,8 +264,6 @@ WHERE s.rescheduled_from IS NOT NULL
 ORDER BY 1, 2;
 
 -- DQ-08d What the export does not record about a reschedule
--- Columns available per reschedule: only the old date-time. Listed for
--- the report; no who / when / why / requested-by exists in any file.
 SELECT column_name
 FROM information_schema.columns
 WHERE table_schema = 'raw_brightpath' AND table_name = 'sessions'
@@ -317,8 +289,6 @@ GROUP BY progress_notes
 ORDER BY times_used DESC;
 
 -- DQ-09c Notes whose content does not fit the session subject (keyword heuristic)
--- Heuristic, not proof: "fractions"/"decimals" are maths topics; "essay"
--- and "reading aloud" are language topics. Listed for human review.
 SELECT session_id, student_name, subject, status, progress_notes,
        CASE WHEN progress_notes ~* 'fraction|decimal'       THEN 'Maths'
             WHEN progress_notes ~* 'essay|reading aloud'    THEN 'English/French'
@@ -334,7 +304,6 @@ FROM v_sessions
 WHERE progress_notes IS NOT NULL AND status <> 'COMPLETED';
 
 -- DQ-09e Who wrote each note and when
--- No author or timestamp column exists for notes in the export.
 SELECT count(*) AS note_author_or_time_columns
 FROM information_schema.columns
 WHERE table_schema = 'raw_brightpath' AND table_name = 'sessions'
@@ -380,8 +349,6 @@ UNION ALL SELECT 'session after "today" (2025-02-28)', count(*) FROM v_sessions 
 UNION ALL SELECT 'session before February 2025', count(*) FROM v_sessions WHERE scheduled_for < '2025-02-01';
 
 -- DQ-12a Row order: session_id order vs date order
--- Rows whose id is higher than a row that takes place later: the file
--- is not a chronological log and ids say nothing about booking order.
 SELECT s.session_id, s.scheduled_for, s.status,
        (SELECT max(p.session_id) FROM v_sessions p WHERE p.scheduled_for > s.scheduled_for AND p.session_id < s.session_id) AS lower_id_that_is_later
 FROM v_sessions s

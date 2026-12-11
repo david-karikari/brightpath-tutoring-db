@@ -1,27 +1,8 @@
--- =====================================================================
 -- Bright Path Tutoring Centre - the five business questions
--- (BUSINESS_QUESTIONS.md), answered from the CSV exports as they are.
---
--- Needs raw_brightpath loaded (load_raw_csv.sql). "Today" is 2025-02-28,
--- so "last month" is February 2025 (local Accra time).
---
--- In pgAdmin: run the SET line once, then highlight one query and press
--- F5 (when a whole file is run, pgAdmin only shows the last result).
--- =====================================================================
 
 SET search_path TO raw_brightpath;
 
--- Rate lookup used by Q2, Q4 and Q5 (written inline in each query):
---   1. the new_rate of the student's latest logged change with
---      effective_from <= the date; otherwise
---   2. the old_rate of the student's earliest logged change with
---      effective_from >  the date; otherwise
---   3. the rate shown in sessions.csv. The export says that column is
---      the student's CURRENT rate; for students with no logged change it
---      is assumed to have applied all month (assumption A-2 in the report).
-
 -- Q1 How many sessions did each tutor deliver last month?
--- Completed sessions per tutor in February 2025, including tutors with none.
 SELECT t.tutor,
        count(s.session_id)                                       AS completed_sessions,
        count(s.session_id) FILTER (WHERE ts.tutor IS NULL)       AS of_which_subject_not_in_tutors_csv,
@@ -39,7 +20,6 @@ GROUP BY t.tutor
 ORDER BY completed_sessions DESC, t.tutor;
 
 -- Q2 Which subjects bring in the most revenue?
--- Revenue by subject, completed February 2025 sessions, at the rate in force on the session date.
 WITH completed AS (
     SELECT s.*, s.scheduled_for::date AS session_date
     FROM v_sessions s
@@ -119,8 +99,6 @@ WHERE s.status = 'COMPLETED'
 ORDER BY s.scheduled_for;
 
 -- Q3 Which students are slipping on attendance?
--- Students with two or more February 2025 sessions that were CANCELLED or NO_SHOW.
--- RESCHEDULED rows are shown separately and NOT counted as missed.
 SELECT student_name,
        count(*) FILTER (WHERE status = 'CANCELLED')                 AS cancelled,
        count(*) FILTER (WHERE status = 'NO_SHOW')                   AS no_show,
@@ -141,11 +119,6 @@ WHERE scheduled_for >= '2025-02-01' AND scheduled_for < '2025-03-01'
 ORDER BY student_name, scheduled_for;
 
 -- Q4 A session full history, for a disputed bill
--- Abena Osei, Science, finally took place on 2025-02-19: every reschedule and the rate charged.
--- The export stores each booking attempt as a separate row; the only link
--- between them is rescheduled_from = the earlier row's scheduled_for
--- (same student, tutor and subject). The chain is walked backwards from
--- the completed session.
 WITH RECURSIVE chain AS (
     SELECT s.session_id, s.student_name, s.tutor, s.subject, s.scheduled_for,
            s.status, s.rescheduled_from, s.hourly_rate_ghs, s.duration_min, 0 AS steps_back
@@ -184,7 +157,6 @@ FROM ordered o
 ORDER BY o.event_no;
 
 -- Q4 summary: rate charged for the session that took place
--- times_rescheduled is computed by walking the same chain as above.
 WITH RECURSIVE chain AS (
     SELECT s.session_id, s.student_name, s.tutor, s.subject, s.scheduled_for, s.rescheduled_from
     FROM v_sessions s
@@ -213,13 +185,11 @@ WHERE s.student_name = 'Abena Osei' AND s.subject = 'Science'
   AND s.status = 'COMPLETED' AND s.scheduled_for::date = '2025-02-19';
 
 -- Q5 What was a student rate on a given date? Kojo Mensah on 2025-02-10
--- Rate log entries for the student:
 SELECT student_name, old_rate_ghs, new_rate_ghs, effective_from, changed_by
 FROM v_rate_changes
 WHERE student_name = 'Kojo Mensah'
 ORDER BY effective_from;
 
--- Rate in force on 2025-02-10:
 SELECT 'Kojo Mensah'::text AS student_name,
        DATE '2025-02-10'   AS on_date,
        COALESCE(

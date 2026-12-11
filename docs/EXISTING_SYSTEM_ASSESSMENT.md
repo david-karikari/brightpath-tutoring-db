@@ -76,7 +76,7 @@ Today the centre keeps its records as three flat exports: a 41-row session log t
 - creates `raw_brightpath` with one staging table per file;
 - stores **every column as `text`**, so values are kept exactly as exported (no trimming, case changes, de-duplication or type coercion);
 - adds a file-order `raw_row_no` (line in file = `raw_row_no + 1`);
-- leaves loading to pgAdmin's Import/Export Data dialog (CSV, header on, `raw_row_no` left out), because the database server cannot read files in the project folder;
+- loads each CSV with psql's `\copy` (CSV, header on, `raw_row_no` left out), which reads the files on the client side, so the server never needs access to the project folder;
 - adds three read-only views that only **cast** or **split** values: `v_sessions`, `v_rate_changes`, and `v_tutor_subjects` (which splits the `"Maths; Science"` cell into rows).
 
 `scheduled_for` and `rescheduled_from` have no time zone in the export. They are kept as local wall-clock timestamps (Africa/Accra, UTC+0), in line with MODEL.md §6.8. February is the half-open period `[2025-02-01, 2025-03-01)`.
@@ -819,11 +819,10 @@ All commands were run on Windows from the repository root unless stated. Output 
 
 The scratch cluster lives in a temporary folder outside the repository and can be stopped with `pg_ctl -D <scratch>\pg\data stop`.
 
-To reproduce in pgAdmin:
+To reproduce in psql, started from the project folder (the CSV paths are relative to it):
 
-1. Run all of `investigation/sql/load_raw_csv.sql` in a Query Tool.
-2. Import `data/sessions.csv`, `data/rate_changes.csv` and `data/tutors.csv` into the matching `raw_brightpath` tables with Import/Export Data. Use CSV format with the header on, and remove `raw_row_no` from the column list.
-3. Open `data_quality_checks.sql` or `business_questions.sql`. Run the `SET search_path` line once, then highlight each query and run it.
+1. `\i investigation/sql/load_raw_csv.sql` creates `raw_brightpath` and loads the three CSVs with `\copy`.
+2. `\i investigation/sql/data_quality_checks.sql` and `\i investigation/sql/business_questions.sql` run the queries.
 
 ---
 

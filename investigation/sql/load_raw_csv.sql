@@ -1,28 +1,9 @@
--- =====================================================================
 -- Bright Path Tutoring Centre - load the CSV exports for investigation
---
--- Step 1. Run this whole file in pgAdmin (Query Tool).
---         It creates the scratch schema raw_brightpath with one table per
---         CSV file. Every column is text, so values are kept exactly as
---         exported. If raw_brightpath already exists it is rebuilt empty.
---
--- Step 2. Load each CSV with pgAdmin's Import/Export Data dialog:
---         right-click the table (raw_brightpath > Tables) > Import/Export Data
---           - Import, Filename: data/<table>.csv, Format: csv
---           - Options: Header on
---           - Columns: remove raw_row_no (it is numbered automatically)
---         sessions <- data/sessions.csv, rate_changes <- data/rate_changes.csv,
---         tutors <- data/tutors.csv
---
--- Step 3. Run the check query at the bottom: expect sessions 41,
---         rate_changes 2, tutors 4.
--- =====================================================================
 
-DROP SCHEMA IF EXISTS raw_brightpath CASCADE;
+DROP SCHEMA raw_brightpath CASCADE;
 CREATE SCHEMA raw_brightpath;
 SET search_path TO raw_brightpath;
 
--- raw_row_no is the row's position in the file (file line = raw_row_no + 1).
 CREATE TABLE sessions (
     raw_row_no        integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     session_id        text,
@@ -55,9 +36,10 @@ CREATE TABLE tutors (
     subjects    text
 );
 
--- Typed views: they only convert the text to numbers and dates; nothing is
--- corrected or filtered. scheduled_for has no time zone in the export and
--- is read as local (Accra) time.
+\copy sessions (session_id, student_name, guardian_name, guardian_phone, guardian_email, tutor, subject, scheduled_for, duration_min, status, rescheduled_from, hourly_rate_ghs, progress_notes) FROM 'data/sessions.csv' WITH (FORMAT csv, HEADER true)
+\copy rate_changes (student_name, old_rate_ghs, new_rate_ghs, effective_from, changed_by) FROM 'data/rate_changes.csv' WITH (FORMAT csv, HEADER true)
+\copy tutors (tutor, subjects) FROM 'data/tutors.csv' WITH (FORMAT csv, HEADER true)
+
 CREATE VIEW v_sessions AS
 SELECT raw_row_no,
        session_id::integer             AS session_id,
@@ -84,8 +66,6 @@ SELECT raw_row_no,
        changed_by
 FROM rate_changes;
 
--- tutors.csv lists several subjects in one cell ("Maths; Science");
--- this view gives one row per tutor and subject.
 CREATE VIEW v_tutor_subjects AS
 SELECT t.raw_row_no,
        t.tutor,
@@ -93,9 +73,3 @@ SELECT t.raw_row_no,
        s.ord            AS position_in_list
 FROM tutors t
 CROSS JOIN LATERAL unnest(string_to_array(t.subjects, ';')) WITH ORDINALITY AS s(subject, ord);
-
--- Check (after importing the CSVs): rows loaded per file.
-SELECT 'sessions' AS staged_table, count(*) AS rows_loaded FROM raw_brightpath.sessions
-UNION ALL SELECT 'rate_changes', count(*) FROM raw_brightpath.rate_changes
-UNION ALL SELECT 'tutors',       count(*) FROM raw_brightpath.tutors
-ORDER BY 1;
