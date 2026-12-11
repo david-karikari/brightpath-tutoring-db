@@ -1,0 +1,26 @@
+psql:investigation/sql/load_raw_csv.sql:18: NOTICE:  drop cascades to 6 other objects
+DETAIL:  drop cascades to table raw_brightpath.sessions
+drop cascades to table raw_brightpath.rate_changes
+drop cascades to table raw_brightpath.tutors
+drop cascades to view raw_brightpath.v_sessions
+drop cascades to view raw_brightpath.v_rate_changes
+drop cascades to view raw_brightpath.v_tutor_subjects
+DROP SCHEMA
+CREATE SCHEMA
+SET
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+COPY 41
+COPY 2
+COPY 4
+CREATE VIEW
+CREATE VIEW
+CREATE VIEW
+ staged_table | rows_loaded 
+--------------+-------------
+ rate_changes |           2
+ sessions     |          41
+ tutors       |           4
+(3 rows)
+
