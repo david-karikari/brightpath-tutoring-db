@@ -85,7 +85,7 @@ What was built (`sql/schema.sql`):
 
 **Evidence that it works:**
 - **Rejection tests:** `sql/tests/validate_schema_rejections.sql` R17, R18, R25, R27, R40–R43 and R52–R55. They cover anonymous changes, deleting rates and reschedules, recording attendance before a session is held, billing the wrong rate, editing times directly, and editing, deleting or emptying the audit log. All 55 rejection tests are refused.
-- **Final audit:** deletes on `audit_log`, `student_rate` and `tutoring_session` were each refused on the real database ([FINAL_PROJECT_AUDIT.md §4](FINAL_PROJECT_AUDIT.md)).
+- **Final audit:** deletes on `audit_log`, `student_rate` and `tutoring_session` were each refused on the real database.
 - **Java tests:** `StudentDaoIT` and `TutorDaoIT` show that deleting a record with history is refused. `StudentDaoIT` also checks that each student change is audited under the configured staff user.
 
 **Its limits** ([DDL_DESIGN §11](DDL_DESIGN.md)):
