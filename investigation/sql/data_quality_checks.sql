@@ -1,23 +1,17 @@
 -- =====================================================================
--- Bright Path Tutoring Centre - existing-system investigation
--- Data-quality checks against the scratch schema raw_brightpath.
+-- Bright Path Tutoring Centre - data-quality checks on the CSV exports
 --
--- Prerequisite: investigation/sql/load_raw_csv.sql has been run.
--- Every query is read-only. Suspicious rows are LISTED, never deleted,
--- corrected or reinterpreted. Check IDs (DQ-xx) are referenced from
+-- Needs raw_brightpath loaded (load_raw_csv.sql). Read-only: problem rows
+-- are listed, never changed. Check IDs (DQ-xx) match
 -- docs/EXISTING_SYSTEM_ASSESSMENT.md.
 --
--- Run from the repository root:
---   psql -h <host> -p <port> -U postgres -d postgres -X -v ON_ERROR_STOP=1 \
---        -f investigation/sql/data_quality_checks.sql
+-- In pgAdmin: run the SET line once, then highlight one query and press
+-- F5 (when a whole file is run, pgAdmin only shows the last result).
 -- =====================================================================
 
-SET search_path = raw_brightpath;
-\pset footer on
-\pset null '(null)'
+SET search_path TO raw_brightpath;
 
--- ---------------------------------------------------------------------
-\echo '=== DQ-00 Every raw value can be read as its intended type ==='
+-- DQ-00 Every raw value can be read as its intended type
 -- Uses pg_input_is_valid (PostgreSQL 16+). A non-zero count means the
 -- typed views would fail and the value needs investigating.
 SELECT 'sessions.session_id integer'          AS check_name, count(*) FILTER (WHERE NOT pg_input_is_valid(session_id, 'integer'))            AS invalid_values FROM sessions
@@ -29,8 +23,7 @@ UNION ALL SELECT 'rate_changes.old_rate_ghs numeric',  count(*) FILTER (WHERE NO
 UNION ALL SELECT 'rate_changes.new_rate_ghs numeric',  count(*) FILTER (WHERE NOT pg_input_is_valid(new_rate_ghs, 'numeric')) FROM rate_changes
 UNION ALL SELECT 'rate_changes.effective_from date',   count(*) FILTER (WHERE NOT pg_input_is_valid(effective_from, 'date')) FROM rate_changes;
 
--- ---------------------------------------------------------------------
-\echo '=== DQ-01 Profile of the export ==='
+-- DQ-01 Profile of the export
 SELECT count(*)                                   AS session_rows,
        count(DISTINCT session_id)                 AS distinct_session_ids,
        count(DISTINCT student_name)               AS students,
@@ -44,8 +37,7 @@ FROM v_sessions;
 SELECT status, count(*) AS rows
 FROM v_sessions GROUP BY status ORDER BY rows DESC, status;
 
--- ---------------------------------------------------------------------
-\echo '=== DQ-02a Tutor double-booking: same tutor, overlapping time slots (all statuses shown) ==='
+-- DQ-02a Tutor double-booking: same tutor, overlapping time slots (all statuses shown)
 -- Slot = [scheduled_for, scheduled_for + duration_min). Pairs are listed
 -- whatever their status; both_went_ahead says whether neither row was
 -- CANCELLED or RESCHEDULED, i.e. the tutor really was in two places.
@@ -62,7 +54,7 @@ JOIN v_sessions b
   && tsrange(b.scheduled_for, b.scheduled_for + make_interval(mins => b.duration_min))
 ORDER BY a.scheduled_for, a.session_id;
 
-\echo '=== DQ-02b Student double-booking: same student, overlapping time slots ==='
+-- DQ-02b Student double-booking: same student, overlapping time slots
 SELECT a.student_name,
        a.session_id AS session_a, a.tutor AS tutor_a, a.status AS status_a,
        b.session_id AS session_b, b.tutor AS tutor_b, b.status AS status_b,
@@ -75,8 +67,7 @@ JOIN v_sessions b
   && tsrange(b.scheduled_for, b.scheduled_for + make_interval(mins => b.duration_min))
 ORDER BY a.scheduled_for;
 
--- ---------------------------------------------------------------------
-\echo '=== DQ-03a Tutors and subjects: names used in sessions vs tutors.csv ==='
+-- DQ-03a Tutors and subjects: names used in sessions vs tutors.csv
 SELECT 'tutor in sessions but not in tutors.csv' AS issue, s.tutor AS value
 FROM (SELECT DISTINCT tutor FROM v_sessions) s
 WHERE s.tutor NOT IN (SELECT tutor FROM tutors)
@@ -86,7 +77,7 @@ FROM (SELECT DISTINCT subject FROM v_sessions) s
 WHERE s.subject NOT IN (SELECT subject FROM v_tutor_subjects)
 ORDER BY 1, 2;
 
-\echo '=== DQ-03b Tutor-subject pairs used in sessions that tutors.csv does not list ==='
+-- DQ-03b Tutor-subject pairs used in sessions that tutors.csv does not list
 SELECT s.tutor, s.subject,
        count(*)                                         AS sessions,
        count(*) FILTER (WHERE s.status = 'COMPLETED')   AS completed,
@@ -100,7 +91,7 @@ WHERE ts.tutor IS NULL
 GROUP BY s.tutor, s.subject
 ORDER BY s.tutor, s.subject;
 
-\echo '=== DQ-03c Size of the tutor-subject conflict ==='
+-- DQ-03c Size of the tutor-subject conflict
 SELECT count(*)                                         AS sessions_with_unlisted_pair,
        count(*) FILTER (WHERE s.status = 'COMPLETED')   AS of_which_completed,
        (SELECT count(*) FROM v_sessions)                AS all_sessions,
@@ -109,14 +100,13 @@ FROM v_sessions s
 LEFT JOIN v_tutor_subjects ts ON ts.tutor = s.tutor AND ts.subject = s.subject
 WHERE ts.tutor IS NULL;
 
-\echo '=== DQ-03d Declared tutor-subject pairs never used in any session ==='
+-- DQ-03d Declared tutor-subject pairs never used in any session
 SELECT ts.tutor, ts.subject
 FROM v_tutor_subjects ts
 WHERE NOT EXISTS (SELECT 1 FROM v_sessions s WHERE s.tutor = ts.tutor AND s.subject = ts.subject)
 ORDER BY 1, 2;
 
--- ---------------------------------------------------------------------
-\echo '=== DQ-04a Rate shown in sessions.csv per student (the export shows one value per student) ==='
+-- DQ-04a Rate shown in sessions.csv per student (the export shows one value per student)
 SELECT s.student_name,
        count(*)                                                   AS rows,
        string_agg(DISTINCT s.hourly_rate_ghs::text, ', ')         AS rates_shown_in_export,
@@ -127,7 +117,7 @@ FROM v_sessions s
 GROUP BY s.student_name
 ORDER BY s.student_name;
 
-\echo '=== DQ-04b Rate log vs the rate shown in sessions.csv ==='
+-- DQ-04b Rate log vs the rate shown in sessions.csv
 SELECT r.student_name, r.old_rate_ghs, r.new_rate_ghs, r.effective_from, r.changed_by,
        string_agg(DISTINCT s.hourly_rate_ghs::text, ', ') AS rate_shown_in_export
 FROM v_rate_changes r
@@ -135,7 +125,7 @@ LEFT JOIN v_sessions s ON s.student_name = r.student_name
 GROUP BY r.raw_row_no, r.student_name, r.old_rate_ghs, r.new_rate_ghs, r.effective_from, r.changed_by
 ORDER BY r.student_name;
 
-\echo '=== DQ-04c Sessions whose exported rate differs from the rate in force on the session date ==='
+-- DQ-04c Sessions whose exported rate differs from the rate in force on the session date
 -- Rate in force: for students in rate_changes, old_rate before
 -- effective_from and new_rate from it. Students with no logged change
 -- cannot be checked (no history exists), so they are not listed here.
@@ -150,14 +140,13 @@ WHERE s.hourly_rate_ghs
    <> CASE WHEN s.scheduled_for::date < r.effective_from THEN r.old_rate_ghs ELSE r.new_rate_ghs END
 ORDER BY s.scheduled_for;
 
-\echo '=== DQ-04d Students with more than one logged change, or a change that does not follow the previous one ==='
+-- DQ-04d Students with more than one logged change, or a change that does not follow the previous one
 -- Checks that each logged change starts from the rate the previous change
 -- ended on. With at most one change per student there is nothing to chain.
 SELECT student_name, count(*) AS logged_changes
 FROM v_rate_changes GROUP BY student_name HAVING count(*) > 1;
 
--- ---------------------------------------------------------------------
-\echo '=== DQ-05 Student and guardian details repeated on every session row ==='
+-- DQ-05 Student and guardian details repeated on every session row
 SELECT student_name,
        count(*)                                         AS rows_repeating_details,
        count(DISTINCT guardian_name)                    AS distinct_guardian_names,
@@ -168,15 +157,14 @@ FROM v_sessions
 GROUP BY student_name
 ORDER BY student_name;
 
-\echo '=== DQ-05b Total copies of guardian contact details ==='
+-- DQ-05b Total copies of guardian contact details
 SELECT count(*)                                         AS session_rows,
        count(DISTINCT (guardian_name, guardian_phone, lower(guardian_email))) AS distinct_guardian_records,
        count(*) * 3                                     AS guardian_values_stored,
        count(DISTINCT (guardian_name, guardian_phone, lower(guardian_email))) * 3 AS guardian_values_needed
 FROM v_sessions;
 
--- ---------------------------------------------------------------------
-\echo '=== DQ-06a Guardian contact values that differ between rows for the same student ==='
+-- DQ-06a Guardian contact values that differ between rows for the same student
 SELECT student_name, guardian_name, guardian_phone, guardian_email,
        count(*) AS rows,
        string_agg(session_id::text, ', ' ORDER BY session_id) AS session_ids
@@ -188,14 +176,14 @@ WHERE student_name IN (
 GROUP BY student_name, guardian_name, guardian_phone, guardian_email
 ORDER BY student_name, rows DESC;
 
-\echo '=== DQ-06b Contact values shared between different students (possible siblings or copy errors) ==='
+-- DQ-06b Contact values shared between different students (possible siblings or copy errors)
 SELECT 'phone' AS field, guardian_phone AS value, string_agg(DISTINCT student_name, ', ') AS students
 FROM v_sessions GROUP BY guardian_phone HAVING count(DISTINCT student_name) > 1
 UNION ALL
 SELECT 'email (ignoring case)', lower(guardian_email), string_agg(DISTINCT student_name, ', ')
 FROM v_sessions GROUP BY lower(guardian_email) HAVING count(DISTINCT student_name) > 1;
 
-\echo '=== DQ-06c Contact value formats ==='
+-- DQ-06c Contact value formats
 -- Ghana mobile numbers are 10 digits starting with 0. The email check is
 -- a simple shape test, not full validation.
 SELECT count(*) FILTER (WHERE guardian_phone !~ '^0[0-9]{9}$')            AS phones_not_10_digits_starting_0,
@@ -203,14 +191,13 @@ SELECT count(*) FILTER (WHERE guardian_phone !~ '^0[0-9]{9}$')            AS pho
        count(*) FILTER (WHERE guardian_email <> lower(guardian_email))     AS emails_with_upper_case
 FROM v_sessions;
 
-\echo '=== DQ-06d Person names that collide across roles ==='
+-- DQ-06d Person names that collide across roles
 -- A guardian whose recorded name is identical to a tutor's name.
 SELECT DISTINCT s.guardian_name AS name, 'guardian of ' || s.student_name AS role_1, 'tutor' AS role_2
 FROM v_sessions s
 WHERE s.guardian_name IN (SELECT tutor FROM tutors);
 
--- ---------------------------------------------------------------------
-\echo '=== DQ-07a Attendance outcome by student (all rows, all dates) ==='
+-- DQ-07a Attendance outcome by student (all rows, all dates)
 SELECT student_name,
        count(*)                                         AS rows,
        count(*) FILTER (WHERE status = 'COMPLETED')     AS completed,
@@ -221,7 +208,7 @@ FROM v_sessions
 GROUP BY student_name
 ORDER BY count(*) FILTER (WHERE status IN ('NO_SHOW','CANCELLED')) DESC, student_name;
 
-\echo '=== DQ-07b Attendance outcome by tutor ==='
+-- DQ-07b Attendance outcome by tutor
 SELECT tutor,
        count(*)                                         AS rows,
        count(*) FILTER (WHERE status = 'COMPLETED')     AS completed,
@@ -232,7 +219,7 @@ FROM v_sessions
 GROUP BY tutor
 ORDER BY tutor;
 
-\echo '=== DQ-07c Recurring missed slot: same student, tutor, subject, weekday and time ==='
+-- DQ-07c Recurring missed slot: same student, tutor, subject, weekday and time
 SELECT student_name, tutor, subject,
        to_char(scheduled_for, 'Dy HH24:MI')             AS weekly_slot,
        string_agg(scheduled_for::date || ' ' || status, '; ' ORDER BY scheduled_for) AS occurrences
@@ -241,8 +228,7 @@ GROUP BY student_name, tutor, subject, to_char(scheduled_for, 'Dy HH24:MI')
 HAVING count(*) > 1
 ORDER BY student_name;
 
--- ---------------------------------------------------------------------
-\echo '=== DQ-08a Rescheduling links: each row with rescheduled_from, matched to the row it replaced ==='
+-- DQ-08a Rescheduling links: each row with rescheduled_from, matched to the row it replaced
 -- The export has no reference to the earlier row; the only link is the
 -- old date-time. A predecessor is a row for the same student, tutor and
 -- subject whose scheduled_for equals rescheduled_from.
@@ -259,7 +245,7 @@ LEFT JOIN v_sessions p
 WHERE r.rescheduled_from IS NOT NULL
 ORDER BY r.scheduled_for;
 
-\echo '=== DQ-08b Rescheduling chains reconstructed end to end ==='
+-- DQ-08b Rescheduling chains reconstructed end to end
 WITH RECURSIVE chain AS (
     -- chain heads: rows that replaced nothing but were themselves replaced
     SELECT h.session_id AS head_id, h.session_id, h.scheduled_for, h.status, 1 AS step
@@ -281,7 +267,7 @@ SELECT c.head_id, c.step, c.session_id, s.student_name, s.tutor, s.subject,
 FROM chain c JOIN v_sessions s ON s.session_id = c.session_id
 ORDER BY c.head_id, c.step;
 
-\echo '=== DQ-08c Status consistency within rescheduling ==='
+-- DQ-08c Status consistency within rescheduling
 SELECT 'RESCHEDULED row with no later row pointing back to it' AS issue, s.session_id, s.scheduled_for, s.status
 FROM v_sessions s
 WHERE s.status = 'RESCHEDULED'
@@ -303,7 +289,7 @@ WHERE s.rescheduled_from IS NOT NULL
                   WHERE p.student_name = s.student_name AND p.scheduled_for = s.rescheduled_from)
 ORDER BY 1, 2;
 
-\echo '=== DQ-08d What the export does not record about a reschedule ==='
+-- DQ-08d What the export does not record about a reschedule
 -- Columns available per reschedule: only the old date-time. Listed for
 -- the report; no who / when / why / requested-by exists in any file.
 SELECT column_name
@@ -312,15 +298,14 @@ WHERE table_schema = 'raw_brightpath' AND table_name = 'sessions'
   AND column_name ~ 'resched|reason|by|changed|requested'
 ORDER BY ordinal_position;
 
--- ---------------------------------------------------------------------
-\echo '=== DQ-09a Progress notes by status ==='
+-- DQ-09a Progress notes by status
 SELECT status,
        count(*)                                    AS rows,
        count(progress_notes)                       AS with_note,
        count(*) - count(progress_notes)            AS without_note
 FROM v_sessions GROUP BY status ORDER BY status;
 
-\echo '=== DQ-09b The same note text reused across sessions ==='
+-- DQ-09b The same note text reused across sessions
 SELECT progress_notes,
        count(*)                                    AS times_used,
        count(DISTINCT student_name)                AS students,
@@ -331,7 +316,7 @@ WHERE progress_notes IS NOT NULL
 GROUP BY progress_notes
 ORDER BY times_used DESC;
 
-\echo '=== DQ-09c Notes whose content does not fit the session subject (keyword heuristic) ==='
+-- DQ-09c Notes whose content does not fit the session subject (keyword heuristic)
 -- Heuristic, not proof: "fractions"/"decimals" are maths topics; "essay"
 -- and "reading aloud" are language topics. Listed for human review.
 SELECT session_id, student_name, subject, status, progress_notes,
@@ -343,20 +328,19 @@ WHERE (progress_notes ~* 'fraction|decimal'    AND subject <> 'Maths')
    OR (progress_notes ~* 'essay|reading aloud' AND subject NOT IN ('English','French'))
 ORDER BY session_id;
 
-\echo '=== DQ-09d Notes on sessions that did not take place ==='
+-- DQ-09d Notes on sessions that did not take place
 SELECT session_id, student_name, status, progress_notes
 FROM v_sessions
 WHERE progress_notes IS NOT NULL AND status <> 'COMPLETED';
 
-\echo '=== DQ-09e Who wrote each note and when ==='
+-- DQ-09e Who wrote each note and when
 -- No author or timestamp column exists for notes in the export.
 SELECT count(*) AS note_author_or_time_columns
 FROM information_schema.columns
 WHERE table_schema = 'raw_brightpath' AND table_name = 'sessions'
   AND column_name ~ 'note' AND column_name <> 'progress_notes';
 
--- ---------------------------------------------------------------------
-\echo '=== DQ-10 Missing values per column (sessions.csv) ==='
+-- DQ-10 Missing values per column (sessions.csv)
 SELECT count(*) FILTER (WHERE session_id       IS NULL) AS session_id,
        count(*) FILTER (WHERE student_name     IS NULL) AS student_name,
        count(*) FILTER (WHERE guardian_name    IS NULL) AS guardian_name,
@@ -372,7 +356,7 @@ SELECT count(*) FILTER (WHERE session_id       IS NULL) AS session_id,
        count(*) FILTER (WHERE progress_notes   IS NULL) AS progress_notes
 FROM sessions;
 
-\echo '=== DQ-10b Values with leading/trailing spaces (any file) ==='
+-- DQ-10b Values with leading/trailing spaces (any file)
 SELECT 'sessions' AS file, count(*) AS rows_with_padded_values
 FROM sessions
 WHERE student_name <> btrim(student_name) OR guardian_name <> btrim(guardian_name)
@@ -384,8 +368,7 @@ WHERE student_name <> btrim(student_name) OR changed_by <> btrim(changed_by)
 UNION ALL
 SELECT 'tutors', count(*) FROM tutors WHERE tutor <> btrim(tutor);
 
--- ---------------------------------------------------------------------
-\echo '=== DQ-11 Statuses, durations and rates outside the expected values ==='
+-- DQ-11 Statuses, durations and rates outside the expected values
 SELECT 'status not in the four documented values' AS issue, count(*) AS rows
 FROM v_sessions WHERE status NOT IN ('COMPLETED','CANCELLED','NO_SHOW','RESCHEDULED')
 UNION ALL SELECT 'status not upper case', count(*) FROM v_sessions WHERE status <> upper(status)
@@ -396,8 +379,7 @@ UNION ALL SELECT 'rate change with new = old', count(*) FROM v_rate_changes WHER
 UNION ALL SELECT 'session after "today" (2025-02-28)', count(*) FROM v_sessions WHERE scheduled_for >= '2025-03-01'
 UNION ALL SELECT 'session before February 2025', count(*) FROM v_sessions WHERE scheduled_for < '2025-02-01';
 
--- ---------------------------------------------------------------------
-\echo '=== DQ-12a Row order: session_id order vs date order ==='
+-- DQ-12a Row order: session_id order vs date order
 -- Rows whose id is higher than a row that takes place later: the file
 -- is not a chronological log and ids say nothing about booking order.
 SELECT s.session_id, s.scheduled_for, s.status,
@@ -406,13 +388,13 @@ FROM v_sessions s
 WHERE EXISTS (SELECT 1 FROM v_sessions p WHERE p.scheduled_for > s.scheduled_for AND p.session_id < s.session_id)
 ORDER BY s.session_id;
 
-\echo '=== DQ-12b Duplicate session identifiers ==='
+-- DQ-12b Duplicate session identifiers
 SELECT session_id, count(*) FROM v_sessions GROUP BY session_id HAVING count(*) > 1;
 
-\echo '=== DQ-12c Who changed rates ==='
+-- DQ-12c Who changed rates
 SELECT changed_by, count(*) AS changes FROM v_rate_changes GROUP BY changed_by;
 
-\echo '=== DQ-12d Bookings at the same time for the same tutor that are both recorded as delivered and billed ==='
+-- DQ-12d Bookings at the same time for the same tutor that are both recorded as delivered and billed
 SELECT a.tutor, a.scheduled_for,
        a.session_id AS session_a, a.student_name AS student_a, a.subject AS subject_a, a.hourly_rate_ghs AS rate_a,
        b.session_id AS session_b, b.student_name AS student_b, b.subject AS subject_b, b.hourly_rate_ghs AS rate_b

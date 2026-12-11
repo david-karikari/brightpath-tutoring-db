@@ -67,7 +67,7 @@ Today the centre keeps its records as three flat exports: a 41-row session log t
 | PostgreSQL | 17, in Docker (`docker run … postgres:17`) | **18.7**, a throwaway local cluster on `127.0.0.1:55432` | Docker is not installed on this machine (no `docker` command in Windows or in WSL). PostgreSQL 18.7 binaries were already installed, so a separate, temporary cluster was initialised from them in a scratch folder with local-only trust authentication. The user's own PostgreSQL service and its credentials were not touched. |
 | Schema | — | `raw_brightpath` (scratch) | Isolated from any future production schema. |
 
-**Version compatibility.** The scripts use only features available in PostgreSQL 17: `\copy`, identity columns, `tsrange` and `&&`, `make_interval`, `WITH RECURSIVE`, `FILTER`, `string_agg`, and `pg_input_is_valid` (added in PostgreSQL 16). No PostgreSQL 18 feature is used. The results do not depend on the server version, but they were **not** re-run on PostgreSQL 17; doing so with the Docker command in the README is recommended before the results are relied on in the review (§9).
+**Version compatibility.** The scripts use only features available in PostgreSQL 17: identity columns, `tsrange` and `&&`, `make_interval`, `WITH RECURSIVE`, `FILTER`, `string_agg`, and `pg_input_is_valid` (added in PostgreSQL 16). No PostgreSQL 18 feature is used. The results do not depend on the server version, but they were **not** re-run on PostgreSQL 17; doing so with the Docker command in the README is recommended before the results are relied on in the review (§9).
 
 ### 2.2 Loading — without correcting anything
 
@@ -76,7 +76,7 @@ Today the centre keeps its records as three flat exports: a 41-row session log t
 - creates `raw_brightpath` with one staging table per file;
 - stores **every column as `text`**, so values are kept exactly as exported (no trimming, case changes, de-duplication or type coercion);
 - adds a file-order `raw_row_no` (line in file = `raw_row_no + 1`);
-- loads each file with client-side `\copy … WITH (FORMAT csv, HEADER true)`;
+- leaves loading to pgAdmin's Import/Export Data dialog (CSV, header on, `raw_row_no` left out), because the database server cannot read files in the project folder;
 - adds three read-only views that only **cast** or **split** values: `v_sessions`, `v_rate_changes`, and `v_tutor_subjects` (which splits the `"Maths; Science"` cell into rows).
 
 `scheduled_for` and `rescheduled_from` have no time zone in the export. They are kept as local wall-clock timestamps (Africa/Accra, UTC+0), in line with MODEL.md §6.8. February is the half-open period `[2025-02-01, 2025-03-01)`.
@@ -815,16 +815,15 @@ All commands were run on Windows from the repository root unless stated. Output 
 | 8 | `psql … -f investigation/sql/business_questions.sql` | Exit 0. The Q4 summary first contained a typed-in reschedule count; it was replaced with a value computed from the chain and re-run. |
 | 9 | Steps 6–8 re-run in order from an empty schema | All three exit 0; 0 `ERROR` lines. Outputs saved to `investigation/results/*.out.txt`. |
 
+**Later change.** The three scripts were afterwards rewritten as plain SQL so they run in pgAdmin. The psql-only lines (`\copy`, `\echo`, `\pset`) were removed, and the section titles became comments. The queries themselves did not change. A fresh copy of the data, loaded the same way pgAdmin's import loads it, gave output identical to the saved `*.out.txt` files. The `.out.txt` files are the original psql runs, which is why they still show `===` section headings and `COPY` lines.
+
 The scratch cluster lives in a temporary folder outside the repository and can be stopped with `pg_ctl -D <scratch>\pg\data stop`.
 
-To reproduce with the README's environment instead:
+To reproduce in pgAdmin:
 
-```bash
-docker run --name labdb -e POSTGRES_PASSWORD=lab -p 5432:5432 -d postgres:17
-psql -h localhost -p 5432 -U postgres -d postgres -X -v ON_ERROR_STOP=1 -f investigation/sql/load_raw_csv.sql
-psql -h localhost -p 5432 -U postgres -d postgres -X -v ON_ERROR_STOP=1 -f investigation/sql/data_quality_checks.sql
-psql -h localhost -p 5432 -U postgres -d postgres -X -v ON_ERROR_STOP=1 -f investigation/sql/business_questions.sql
-```
+1. Run all of `investigation/sql/load_raw_csv.sql` in a Query Tool.
+2. Import `data/sessions.csv`, `data/rate_changes.csv` and `data/tutors.csv` into the matching `raw_brightpath` tables with Import/Export Data. Use CSV format with the header on, and remove `raw_row_no` from the column list.
+3. Open `data_quality_checks.sql` or `business_questions.sql`. Run the `SET search_path` line once, then highlight each query and run it.
 
 ---
 
@@ -833,7 +832,7 @@ psql -h localhost -p 5432 -U postgres -d postgres -X -v ON_ERROR_STOP=1 -f inves
 | File | Status | Purpose |
 |---|---|---|
 | `docs/EXISTING_SYSTEM_ASSESSMENT.md` | New | This report |
-| `investigation/sql/load_raw_csv.sql` | New | Creates `raw_brightpath` and loads the CSVs unchanged (documents the load commands) |
+| `investigation/sql/load_raw_csv.sql` | New | Creates `raw_brightpath` for loading the CSVs unchanged |
 | `investigation/sql/data_quality_checks.sql` | New | DQ-00 to DQ-12 |
 | `investigation/sql/business_questions.sql` | New | Q1–Q5 |
 | `investigation/results/load_raw_csv.out.txt` | New | Executed output of the load |
