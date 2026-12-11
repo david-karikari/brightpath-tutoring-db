@@ -94,7 +94,7 @@ Each step relies only on steps before it, so every foreign key points at a row t
 | 9 | `progress_note` | 20 |
 | 10 | Id counters moved past the migrated ids, so new rows get new ids | — |
 
-The audit triggers record every change, attributed to `legacy.import`. That gives 124 audit entries: one per inserted row, plus 3 session updates (two reschedule moves and one final outcome).
+The audit triggers record every change, attributed to `legacy.import`. That gives 145 audit entries: one per inserted row, plus 3 session updates (two reschedule moves and one final outcome). Before revision 3 it was 124: progress notes (20) and the `legacy_exclusion` row (1) were not yet audited.
 
 ### Production ids
 
@@ -136,7 +136,7 @@ Only **one** source record is not migrated. It stays unchanged in `raw_brightpat
 |---|---|---|---|
 | **session 40** | Kojo Mensah, Mr Adjei, Maths, 2025-02-25 13:00, 60 min, COMPLETED, export rate 70, note "Struggled with essay structure." | Same tutor and slot as session 39 (Adwoa Frimpong). The approved rule makes a double booking impossible: inserting it is **refused by the database** (`tutoring_session_no_tutor_overlap`, tested in a rolled-back transaction). Following AMB-02, session 39 is kept. | The manager must confirm which booking really took place (AMB-02, still awaiting confirmation). If it was 40, swap the exclusion in `seed.sql`. If both happened, the business must say how; for example, as a group session, which the model allows but the centre did not offer then. |
 
-The exclusion is one row in the `seed_excluded` list in `seed.sql`, with its reason. Because session 40 is not migrated, its progress note is not migrated either.
+The exclusion is one row in the `seed_excluded` list in `seed.sql`, with its reason. Step 10 of the seed copies the excluded source row, unchanged and with that reason, into `brightpath.legacy_exclusion`, so the record and its progress note stay in the database for the manager's decision. They are not a session, so no report counts them.
 
 **Effects of the exclusion** (from AMB-02):
 - Mr Adjei has 13 delivered February sessions instead of 14.
@@ -166,10 +166,10 @@ Every result below comes from running the scripts against `brightpath_tutoring`.
 
 | Check | Result |
 |---|---|
-| Seed run (`\i sql/seed.sql`) | Completed. staff_user 2, tutor 4, subject 4, tutor_subject 13, student 7, guardian 7, student_guardian 7, student_rate 9, tutoring_session 38, session_reschedule 2, session_participant 38, progress_note 20, audit_log 124 |
+| Seed run (`\i sql/seed.sql`) | Completed. staff_user 2, tutor 4, subject 4, tutor_subject 13, student 7, guardian 7, student_guardian 7, student_rate 9, tutoring_session 38, session_reschedule 2, session_participant 38, progress_note 20, legacy_exclusion 1, audit_log 145 (revision 3; 124 before the notes audit) |
 | Second run of the seed | Failed with `duplicate key value violates unique constraint "staff_user_pkey"` and rolled back. Counts unchanged (38 sessions, 124 audit rows) |
 | Session 40 inserted on purpose (rolled back) | Rejected: `conflicting key value violates exclusion constraint "tutoring_session_no_tutor_overlap"` |
-| `sql/tests/validate_seed.sql` | **38 of 38 PASS** (list below) |
+| `sql/tests/validate_seed.sql` | **40 of 40 PASS** (list below; checks 39 and 40 added in revision 3) |
 | `sql/tests/validate_schema.sql` on the seeded data | **15 of 15** printed the expected value; all test rows rolled back |
 | `sql/tests/validate_schema_rejections.sql` | **55 of 55** refused with the expected error; the seeded data was unchanged afterwards (38 sessions, 124 audit rows) |
 
@@ -203,7 +203,9 @@ Every result below comes from running the scripts against `brightpath_tutoring`.
   - 0 constraints not validated;
   - 0 duplicate students or guardians;
   - every audit entry is by `legacy.import`, and all 38 sessions have an insert entry;
-  - the id counters are ahead of the migrated ids.
+  - the id counters are ahead of the migrated ids;
+  - session 40's source row is kept in `legacy_exclusion` (check 39);
+  - every migrated progress note has an audit entry (check 40). On a database built before revision 3 and then upgraded, check 40 fails, because those notes were loaded before the notes audit existed.
 
 ## 9. Remaining data-quality limitations
 
@@ -218,7 +220,7 @@ Every result below comes from running the scripts against `brightpath_tutoring`.
 
 ## 10. Unresolved migration decisions
 
-Each item below is implemented as MODEL.md proposes, but none is confirmed yet. If the answer changes, the seed changes as shown:
+Each item below is adopted and implemented as MODEL.md proposes, and awaits the centre manager's confirmation (terms: MODEL.md §17.1). If the answer changes, the seed changes as shown:
 
 | Decision | Current seed behaviour | Change if the answer differs |
 |---|---|---|

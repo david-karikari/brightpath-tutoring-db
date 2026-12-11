@@ -13,7 +13,7 @@ The original starter material is kept unchanged below ([Lab starter material](#l
 |---|---|
 | Data model: conceptual and logical ERDs, ambiguity log, normalisation, history and audit strategy | [`MODEL.md`](MODEL.md), [`docs/erd/conceptual-erd.svg`](docs/erd/conceptual-erd.svg), [`docs/erd/logical-erd.svg`](docs/erd/logical-erd.svg) |
 | Assessment of the existing records | [`docs/EXISTING_SYSTEM_ASSESSMENT.md`](docs/EXISTING_SYSTEM_ASSESSMENT.md), [`investigation/`](investigation) |
-| Design rationale and the improvement beyond the brief | [`docs/DESIGN_RATIONALE.md`](docs/DESIGN_RATIONALE.md) |
+| Design rationale and the improvement beyond the brief (the `monthly_tutor_summary` view) | [`docs/DESIGN_RATIONALE.md`](docs/DESIGN_RATIONALE.md) |
 | Schema (DDL) | [`sql/schema.sql`](sql/schema.sql), [`docs/DDL_DESIGN.md`](docs/DDL_DESIGN.md) |
 | Seed data migrated from the CSVs | [`sql/seed.sql`](sql/seed.sql), [`docs/SEED_DATA.md`](docs/SEED_DATA.md) |
 | Business-question SQL and results | [`sql/business_questions.sql`](sql/business_questions.sql), [`docs/BUSINESS_QUESTIONS_RESULTS.md`](docs/BUSINESS_QUESTIONS_RESULTS.md); checks in [`sql/tests/validate_business_questions.sql`](sql/tests/validate_business_questions.sql) |
@@ -72,11 +72,16 @@ What to expect:
 - **`validate_seed.sql`:** every row should say PASS.
   - Run it straight after the seed. Check 36 expects every audit entry to come from the import.
   - Each run of the Java demo adds four permanent audit entries, and the audit log cannot be edited. Check 36 then reports FAIL.
+  - Check 40 expects every progress note to have an audit entry. On a database built before the notes audit and then upgraded with `sql/upgrade_reporting_and_audit.sql`, it reports FAIL for the 20 notes loaded earlier.
 - **`validate_schema_rejections.sql`:** every one of its 55 invalid changes should end in the error named in the file.
 - **`business_questions.sql`:** prints the answers recorded in `docs/BUSINESS_QUESTIONS_RESULTS.md`.
 - **`validate_business_questions.sql`:** checks V1–V5 on the data behind the answers; each check states its expected result.
 
-**Existing database:** if `brightpath_tutoring` was built before the performance work, apply [`sql/performance_indexes.sql`](sql/performance_indexes.sql) once. A new build already includes it.
+**Existing database:** a new build already includes everything below. For a database built earlier, apply once:
+- [`sql/performance_indexes.sql`](sql/performance_indexes.sql) if it was built before the performance work;
+- [`sql/upgrade_reporting_and_audit.sql`](sql/upgrade_reporting_and_audit.sql) if it was built before the `monthly_tutor_summary` view existed. It adds the view, the `legacy_exclusion` table and the progress-note audit. It is safe to run more than once.
+
+**Monthly report:** `SELECT * FROM brightpath.monthly_tutor_summary ORDER BY month, revenue_ghs DESC;` gives sessions, hours, attendance and revenue per tutor per month.
 
 ## Running the Java demo and tests
 

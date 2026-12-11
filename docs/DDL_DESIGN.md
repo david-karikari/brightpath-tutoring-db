@@ -6,7 +6,7 @@ This document explains [`sql/schema.sql`](../sql/schema.sql), the PostgreSQL ver
 |---|---|
 | Server | PostgreSQL 18.7 (local, port 5432) |
 | Database | `brightpath_tutoring` |
-| Schema | `brightpath`, holding all 13 tables. `public` and `raw_brightpath` (the Task 3 CSV staging copy) are not touched. |
+| Schema | `brightpath`, holding all 14 tables and one view (`legacy_exclusion` and `monthly_tutor_summary` were added in revision 3, §14). `public` and `raw_brightpath` (the Task 3 CSV staging copy) are not touched. |
 | Extension | `btree_gist`, needed for the double-booking constraint. |
 | Version note | The brief mentions both PostgreSQL 17 and 18. The server is 18; the script uses nothing that is new in 18, so it also runs on 17. |
 
@@ -185,7 +185,7 @@ The final argument, `true`, limits the setting to the current transaction.
 ## 9. Audit structures
 
 - **What is recorded.**
-  - **Tables covered:** the eight tables listed in §10 — `student`, `guardian`, `student_guardian`, `tutor_subject`, `student_rate`, `tutoring_session`, `session_participant` and `session_reschedule`.
+  - **Tables covered:** ten tables — `student`, `guardian`, `student_guardian`, `tutor_subject`, `student_rate`, `tutoring_session`, `session_participant`, `session_reschedule`, and from revision 3 `progress_note` and `legacy_exclusion`.
   - **One entry per change.** Each insert, update or delete writes one `audit_log` row.
   - **Contents of an entry:** the table, the row's key (for example `{"student_id": 3}`), the action, the row before and after (as `jsonb`), the staff user, and the time.
   - **Updates that change nothing are skipped.**
@@ -208,7 +208,7 @@ These are physical choices or interpretations. No entity, attribute or relations
 ## 11. Limitations
 
 - **A superuser can bypass the rules.** `postgres` can disable triggers. Full protection needs an application login role without that power (U6).
-- **Unaudited tables.** `progress_note`, `tutor`, `subject` and `staff_user` are not in the §10 list, so their changes are not audited (U5).
+- **Unaudited tables.** `tutor`, `subject` and `staff_user` are not audited (U5). `progress_note` is audited from revision 3.
 - **Rate corrections leave past bills alone.** Correcting a rate after billing does not change existing bills (by design, HR-09). Whether past bills should then be reviewed is a business process.
 - **Incomplete records are allowed.** A student may have no rate or no guardian (§15). Marking such a student ATTENDED fails.
 - **No format checks.** Phone numbers and emails are not checked for format.
@@ -226,7 +226,7 @@ The tests are in two plain SQL files. Both were run against `brightpath_tutoring
 
 The tests cover:
 
-- **Structure.** 13 tables. Every date-time column is `timestamptz` or `date`. No delete cascades except on `student_guardian`. The double-booking constraint exists.
+- **Structure.** 14 tables (13 before revision 3). Every date-time column is `timestamptz` or `date`. No delete cascades except on `student_guardian`. The double-booking constraint exists.
 - **Double-booking:**
   - overlapping bookings rejected;
   - back-to-back bookings accepted;
@@ -254,13 +254,13 @@ The tests cover:
 
 ## 13. Unresolved decisions
 
-The DDL follows the **proposed** answers in MODEL.md §14.2, none of which is confirmed yet:
+The DDL follows the **proposed** answers in MODEL.md §14.2. Each is adopted and built; the business facts behind them await the centre manager's confirmation (terms: MODEL.md §17.1):
 
 | Open item | What the DDL does now | What would change |
 |---|---|---|
 | AMB-01 / 28: which UNVERIFIED pairs are real | Both statuses are supported; UNVERIFIED pairs cannot take new bookings. | Data only. |
-| AMB-02: keep session 39, reject 40 | Nothing yet. The overlap rule would refuse loading both. | Data only. |
-| AMB-03: opening rates effective 2025-02-01 | Nothing yet. | Data only. |
+| AMB-02: keep session 39, reject 40 | The seed loads 39 and keeps 40's source row in `legacy_exclusion`. The overlap rule would refuse loading both. | Data only. |
+| AMB-03: opening rates effective 2025-02-01 | The seed dates opening rates 2025-02-01. | Data only. |
 | AMB-04: bill at the rate on the day the session took place | Uses the session's Accra date. | `session_participant_rules` |
 | AMB-06 / 07: Q3 definition | Not part of the DDL. | Queries only. |
 | AMB-08: many guardians per student, one primary | `student_guardian` plus a partial unique index. | Table and index. |
@@ -279,5 +279,21 @@ New questions from this task:
 - **U2.** Should student double-booking be blocked (AMB-21 says no)?
 - **U3.** Can a CANCELLED session be brought back or rescheduled? Currently it can be brought back (if its slot is free) but cannot be rescheduled.
 - **U4.** May a group session with students change tutor or subject? Currently it may, subject to the qualification and overlap rules.
-- **U5.** Should `progress_note`, `tutor`, `subject` and `staff_user` changes be audited?
+- **U5.** Should `tutor`, `subject` and `staff_user` changes be audited? (`progress_note` is audited from revision 3.)
 - **U6.** Which database login roles and permissions should the application use?
+
+## 14. Revision 3 additions
+
+Added after the rubric assessment. A new build gets them from `sql/schema.sql` and `sql/seed.sql`; an existing database gets them from [`sql/upgrade_reporting_and_audit.sql`](../sql/upgrade_reporting_and_audit.sql), which is safe to run more than once.
+
+| Object | What it is | Why |
+|---|---|---|
+| `legacy_exclusion` | Source rows the migration did not load: source file, source key, the raw row as `jsonb`, reason, `excluded_by`, `excluded_at`; unique on (source file, key); audited | Session 40 (AMB-02) stays in the database, with its reason, until the manager decides. Before, it existed only in the staging schema. |
+| `progress_note_audit` | The standard audit trigger on `progress_note` | Notes are business history; MODEL.md AMB-10 requires them to be audited. Corrections stay possible and are recorded. |
+| `monthly_tutor_summary` | View: one row per tutor per month, with sessions and hours delivered, attendance, cancellations, unrecorded sessions and revenue | The improvement beyond the brief ([DESIGN_RATIONALE §6](DESIGN_RATIONALE.md)). It uses the Q1 and Q2 rules, checked by V6 and V7. |
+
+**Tests:**
+- `validate_schema.sql` A01 now expects 14 tables.
+- `validate_seed.sql` adds check 39 (session 40 kept in `legacy_exclusion`) and check 40 (every note audited).
+- `validate_business_questions.sql` adds V6 and V7.
+- On a fresh build: 40 of 40 seed checks PASS, `validate_schema.sql` gives the same values as before apart from A01, and 55 of 55 rejections fail with the expected error.

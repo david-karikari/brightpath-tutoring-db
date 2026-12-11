@@ -1,5 +1,7 @@
 # Bright Path Tutoring Centre — Data Model (Draft for Review)
 
+> **Status (revision 3, 2026-12-11).** Sections 1–16 are the model as committed before the schema, kept as written so the review can see what was decided up front. Section 17 records where the built database differs from this draft or settles what the draft left open, and defines the approval terms used in all documents.
+
 **Source tags used throughout**
 
 | Tag | Meaning |
@@ -948,3 +950,52 @@ The audit log could, in principle, reconstruct everything. Reschedules are model
 | 2 | Capacity enforcement and concurrency defined (§6.7); AMB-30 added. | Finding 4. |
 | 2 | Time semantics defined (§6.8): `timestamptz` / `date`, Africa/Accra, JDBC types, range helper; AMB-14 revised; HR-10. | Finding 5. |
 | 2 | `UNIQUE (student_id, effective_from)` shown as **UK1** in text and diagram. | Finding 6 (already modelled; clarified). |
+| 3 | Section 17 added: corrections after implementation, the approval terms, `legacy_exclusion`, the progress-note audit and the `monthly_tutor_summary` view. | Rubric assessment: the draft must agree with the schema. |
+
+---
+
+## 17. Revision 3 — after implementation (2026-12-11)
+
+### 17.1 Approval terms used in every document
+
+| Term | Meaning |
+|---|---|
+| **Approved** | A design decision accepted by the reviewer for implementation (the revision 2 check-in, §14.1) and then built. |
+| **Adopted, awaiting the manager's confirmation** | A business fact only the centre manager can confirm. The proposed answer is built and tested, and its "impact if wrong" is documented. Every §14.2 item is of this kind or now implemented (§17.3). |
+
+So "the approved model" (for example in the existing-system assessment) means the design; "awaiting confirmation" (§14.2, DDL_DESIGN §13, SEED_DATA §10) means the business facts behind it. They do not contradict each other.
+
+### 17.2 Corrections to the draft
+
+| # | Draft says | What is built (`sql/schema.sql`) |
+|---|---|---|
+| 1 | §6.3 lists `tutor` → `tutoring_session` and `subject` → `tutoring_session` Restrict rules | There are no direct foreign keys. A session refers to its qualification through the composite FK (`tutor_id`, `subject_id`) → `tutor_subject`, with ON DELETE RESTRICT, so tutor and subject are protected through that pair. The logical ERD already shows it this way. |
+| 2 | §9.1: other rate rows "are not deleted while sessions fall in their period", implying unused rates may be deleted | **No rate row is ever deleted** (`student_rate_no_delete`, test R18). A mistyped rate is corrected in place, and the audit log keeps the before and after. |
+| 3 | §6.4: "two deliberate points" | There are three (reschedule from-slot, billed rate, `max_participants`). The full functional-dependency argument, 1NF → BCNF, is in [DESIGN_RATIONALE §3](docs/DESIGN_RATIONALE.md). |
+| 4 | §10 and AMB-13: audit mechanism "deferred to physical design" | **Database triggers** (`audit_row_change`) on `student`, `guardian`, `student_guardian`, `tutor_subject`, `student_rate`, `tutoring_session`, `session_participant`, `session_reschedule`, `progress_note` and `legacy_exclusion`. A change without `brightpath.staff_user_id` is refused. `audit_log` refuses UPDATE, DELETE and TRUNCATE. Not audited: `tutor`, `subject`, `staff_user`. |
+| 5 | AMB-10: notes need "the same … audit as everything else" | True from revision 3: `progress_note_audit` was added. Notes may be corrected; every change is recorded. |
+| 6 | §13 TBDs | DR-07: CHECK constraints. DR-09: capacity trigger under a row lock. DR-13 and HR-08: the triggers in row 4. HR-03/04 chain consistency: `session_reschedule_rules` and `session_reschedule_apply`. FR rows, DAO entities: `student` and `tutor`. |
+| 7 | §14.2 item 14: DAO entities "to be confirmed" | `student` and `tutor`, implemented in `src/main/java`. |
+| 8 | AMB-22: emails "stored lowercase" | The schema enforces case-insensitive uniqueness (`guardian_email_unique` on `lower(email)`). The seed lowercases legacy emails; new entries keep the case typed. |
+| 9 | Q3 wording: the glossary and §14.2 item 5 count withdrawals; the AMB-07 entry mentions only cancellations | The implemented rule: **missed = no-show, withdrawal, or any cancellation; reschedules are not missed.** AMB-07 decides only which cancellations count (all, for now). |
+| 10 | §4.1 lists the tutor qualification as an entity; the conceptual ERD shows TUTOR–SUBJECT as a relationship | It is the associative entity `tutor_subject`, carrying `qualification_status`, `confirmed_by` and `confirmed_at` (logical ERD and schema). The conceptual diagram is names-only and was not redrawn. |
+| 11 | Rules not in the draft | Built and documented in [DDL_DESIGN §10](docs/DDL_DESIGN.md): only SCHEDULED sessions can be rescheduled; a session's time changes only through a reschedule; the billed rate of an attended participation cannot change; a participant can be deleted only while BOOKED in a SCHEDULED session. |
+| 12 | AMB-02: session 40 "rejected and documented" | The source row is kept unchanged in a new table, `legacy_exclusion` (source file, key, the raw row as JSON, reason, who and when), so the manager can decide on it from the database. |
+
+### 17.3 Status of §14.2
+
+- **Implemented and tested, no business confirmation needed:** AMB-08, AMB-10, AMB-11, AMB-13, AMB-16, AMB-17, AMB-30, and item 14.
+- **Adopted, awaiting the manager's confirmation:**
+  - AMB-01 / 28 (which UNVERIFIED pairs are real);
+  - AMB-02 (session 39 or 40);
+  - AMB-03 (opening-rate date);
+  - AMB-04 (rate for a rescheduled session; Q4 now shows the rate in force on every date in the history, including GHS 50 on the original booking date);
+  - AMB-06 / 07 (Q3 definition);
+  - AMB-15 / 18 (group pricing, no-shows not billed).
+
+  The effect of each different answer is listed in [BUSINESS_QUESTIONS_RESULTS.md](docs/BUSINESS_QUESTIONS_RESULTS.md).
+
+### 17.4 Added in revision 3
+
+- **`legacy_exclusion`** (row 12 above): an entity outside the business model, holding source rows the migration did not load. Audited.
+- **`monthly_tutor_summary`** view: one row per tutor per month with sessions and hours delivered, attendance, cancellations, unrecorded sessions and revenue, using the Q1 and Q2 rules. It is the improvement beyond the brief ([DESIGN_RATIONALE §6](docs/DESIGN_RATIONALE.md)).

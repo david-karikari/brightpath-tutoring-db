@@ -90,7 +90,7 @@ The queries are in [`sql/business_questions.sql`](../sql/business_questions.sql)
 
 **Rules applied:**
 - **Threshold:** two or more missed sessions in February (RR-03).
-- **Missed:** a no-show, a withdrawal, or a cancelled session (MODEL.md glossary, AMB-07). The `slipping` column uses this approved rule.
+- **Missed:** a no-show, a withdrawal, or a cancelled session (MODEL.md glossary, AMB-07). The `slipping` column uses this rule, which is adopted and awaits the manager's confirmation (terms: MODEL.md §17.1).
 - **Reschedules:** shown, but not counted as missed, because the session still took place (AMB-06). Abena's two reschedules are why she is not flagged.
 - **Cancellations split by who initiated them:** student/family, tutor/centre, or unknown. A second total, `missed (family cancellations only)`, shows the result if cancellations the student did not initiate are excluded.
 
@@ -99,28 +99,30 @@ The queries are in [`sql/business_questions.sql`](../sql/business_questions.sql)
 - Selorm is flagged under either rule: 4 counting all cancellations, and 2 counting only family cancellations (his two no-shows).
 
 **Limitations:**
-- **Who cancelled is unknown.** Both legacy cancellations (sessions 15 and 34) have party `UNKNOWN`, because the export does not record it. Counting them against Selorm is the approved interim rule (AMB-07). It overstates his absences if the tutor or centre cancelled. Under the family-only rule he would still be flagged, at exactly the threshold.
+- **Who cancelled is unknown.** Both legacy cancellations (sessions 15 and 34) have party `UNKNOWN`, because the export does not record it. Counting them against Selorm is the adopted interim rule (AMB-07). It overstates his absences if the tutor or centre cancelled. Under the family-only rule he would still be flagged, at exactly the threshold.
 
 ## Q4 — A session's full history, for a disputed bill
 
 **Query:** `Q4` in `sql/business_questions.sql`.
 
-| step | event | moved_from | slot | duration_minutes | requested_by | reason | recorded_by | session_status | billed_rate_ghs | rate_effective_from | charge_ghs |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| 0 | Originally booked | | 2025-02-12 18:00 | 60 | | | | | | | |
-| 1 | Rescheduled | 2025-02-12 18:00 | 2025-02-13 18:00 | 60 | not recorded | not recorded | not recorded (legacy import) | | | | |
-| 2 | Rescheduled | 2025-02-13 18:00 | 2025-02-19 18:00 | 60 | not recorded | not recorded | not recorded (legacy import) | | | | |
-| 3 | Took place | | 2025-02-19 18:00 | 60 | | | | HELD / ATTENDED | 60.00 | 2025-02-15 | 60.00 |
+| step | event | moved_from | slot | duration_minutes | requested_by | reason | recorded_by | rate_in_force_ghs | rate_effective_from | session_status | billed_rate_ghs | charge_ghs |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0 | Originally booked | | 2025-02-12 18:00 | 60 | | | | 50.00 | 2025-02-01 | | | |
+| 1 | Rescheduled | 2025-02-12 18:00 | 2025-02-13 18:00 | 60 | not recorded | not recorded | not recorded (legacy import) | 50.00 | 2025-02-01 | | | |
+| 2 | Rescheduled | 2025-02-13 18:00 | 2025-02-19 18:00 | 60 | not recorded | not recorded | not recorded (legacy import) | 60.00 | 2025-02-15 | | | |
+| 3 | Took place | | 2025-02-19 18:00 | 60 | | | | 60.00 | 2025-02-15 | HELD / ATTENDED | 60.00 | 60.00 |
 
 **In plain English:**
 - The session was first booked for 12 February at 18:00.
 - It was moved to 13 February, then to 19 February, and took place then.
-- Abena was charged GHS 60 for the hour. That was her rate on 19 February, which had been in force since 15 February.
+- Her rate was GHS 50 on the original date (12 February) and on 13 February. It rose to GHS 60 on 15 February.
+- Abena was charged GHS 60 for the hour. That was her rate on 19 February, the day the session took place.
 
 **Rules applied:**
 - **Which session:** the `HELD` Science session that Abena attended on the local date 2025-02-19.
 - **Original slot:** the `previous_start` of reschedule number 1.
 - **Moves:** each reschedule is listed in `sequence_no` order.
+- **Rate in force:** for each slot in the history, the rate with the latest `effective_from` on or before that slot's Accra date, so the dispute can see what each date would have cost.
 - **Charge:** comes from the rate recorded on her participation, at the rate on the day the session took place (AMB-04).
 
 **Verified:**
@@ -132,7 +134,7 @@ The queries are in [`sql/business_questions.sql`](../sql/business_questions.sql)
 - The moves were recorded by the legacy import, not by a member of staff.
 - The export does not record when the original booking was made.
 
-**Unresolved:** her rate on the original booking date (12 February) was GHS 50. Charging the rate in force on the day the session took place is the proposed rule (AMB-04), awaiting the manager's confirmation. If the rate on the booking date applies instead, the charge is GHS 50.
+**Awaiting the manager's confirmation:** charging the rate in force on the day the session took place is the adopted rule (AMB-04). If the rate on the original booking date applies instead, the charge is GHS 50, which the query now shows in the `rate_in_force_ghs` column of step 0.
 
 ## Q5 — What was a student's rate on a given date?
 
@@ -152,7 +154,7 @@ The queries are in [`sql/business_questions.sql`](../sql/business_questions.sql)
 
 **Assumption:** the 2025-02-01 start date of the GHS 60 rate is assumed (AMB-03). The GHS 60 amount itself comes from the logged change (`old_rate` 60 → `new_rate` 70).
 
-## Verification checks (V1–V5)
+## Verification checks (V1–V7)
 
 Run with `psql -h localhost -U postgres -d brightpath_tutoring -f sql/tests/validate_business_questions.sql`.
 
@@ -163,10 +165,12 @@ Run with `psql -h localhost -U postgres -d brightpath_tutoring -f sql/tests/vali
 | V3 | Held sessions with no participants / with no attended participant | 0 / 4. The 4 are the one-to-one no-shows, correctly left out of Q1. |
 | V4 | Attended participations with no billed rate / with a rate other than the one in force | 0 / 0 |
 | V5 | February revenue at the billed rate vs at the current rate | 2,100.00 vs 2,150.00, showing that the historical rate is used |
+| V6 | `monthly_tutor_summary` sessions delivered vs the Q1 rule, February | 0 tutors disagree |
+| V7 | `monthly_tutor_summary` February revenue vs Q2's total | 2,100.00 and 2,100.00; 4 tutor rows |
 
 **Also checked, outside the file:** a group session added and rolled back inside a transaction. It counted once in Q1, was billed per student in Q2, and was included on 28 February.
 
-## Unresolved business-rule decisions
+## Business-rule decisions awaiting the manager's confirmation
 
 | Decision | Current rule | Effect if the answer differs |
 |---|---|---|
@@ -174,7 +178,7 @@ Run with `psql -h localhost -U postgres -d brightpath_tutoring -f sql/tests/vali
 | AMB-17: is a no-show a delivered session? | No | Q1 Bonsu +3, Adjei +1 |
 | AMB-18: are no-shows billed? | No | Q2 revenue rises |
 | AMB-04: rate for a rescheduled session | Rate on the day it took place | Q4 charge would be GHS 50 |
-| AMB-07: which cancellations count against a student | All | Q3 uses the family-only column; Selorm is still flagged |
+| AMB-07: which cancellations count against a student | All | Read the `missed_family_cancellations_only` column instead; Selorm is still flagged (2) |
 | AMB-06: do reschedules count as missed? | No | Abena would reach 3 and be flagged |
 | AMB-03: opening rate start date | 2025-02-01 | Q2 and Q5 change if earlier rates existed |
 | AMB-15: group pricing | Each student pays their own rate | Q2 group revenue would change |
