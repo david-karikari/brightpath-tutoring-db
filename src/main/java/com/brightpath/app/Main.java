@@ -1,5 +1,6 @@
 package com.brightpath.app;
 
+import com.brightpath.config.ConnectionProvider;
 import com.brightpath.config.DatabaseConfig;
 import com.brightpath.config.DatabaseConnection;
 import com.brightpath.dao.DataAccessException;
@@ -13,20 +14,26 @@ import com.brightpath.model.Tutor;
 
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.function.BooleanSupplier;
 
 /**
  * Walks through create, read, update, deactivate and delete for students and tutors.
  *
- * <p>It only changes the records it creates itself, and deletes them at the end.
- * The seeded records are only read, apart from one delete attempt that the database refuses.
- * Each run still leaves four permanent {@code audit_log} entries for the student it creates
- * (insert, update, deactivate and delete), because the audit log can never be changed.
+ * <p>It works only on records it creates itself, each named "Demo ... (run &lt;time&gt;)", and
+ * never reads by, changes or deletes a seeded id. To show a refused delete it gives its own demo
+ * tutor a history (an UNVERIFIED link to a demo subject), shows the refusal, then removes the
+ * link, the subject and the tutor. Every run therefore leaves no business rows behind and can be
+ * repeated. It does leave permanent {@code audit_log} entries (four for the demo student, two for
+ * the demo link), because the audit log can never be changed.
  */
 public final class Main {
 
-    private static final long SEEDED_STUDENT_ID = 1;
-    private static final long SEEDED_TUTOR_ID = 1;
+    private static final String RUN = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
 
     private Main() {
     }
@@ -38,7 +45,7 @@ public final class Main {
         try {
             printConnection(database);
             showStudentCrud(new StudentDaoImpl(database, config.staffUserId()));
-            showTutorCrud(new TutorDaoImpl(database, config.staffUserId()));
+            showTutorCrud(new TutorDaoImpl(database, config.staffUserId()), new DemoHistory(database, config.staffUserId()));
             System.out.println();
             System.out.println("Finished.");
         } catch (DataAccessException e) {
@@ -64,85 +71,168 @@ public final class Main {
 
     private static void showStudentCrud(StudentDao students) {
         heading("Students");
-        Student newStudent = students.create(new Student("Ama Boateng"));
+        Student demo = students.create(new Student("Demo Student (run " + RUN + ")"));
         try {
-            System.out.println("Created:         " + newStudent);
-            System.out.println("Found by id:     " + students.findById(newStudent.getId()).orElseThrow());
+            System.out.println("Created:          " + demo);
+            System.out.println("Found by id:      " + students.findById(demo.getId()).orElseThrow());
 
-            newStudent.setFullName("Ama Boateng-Asare");
-            System.out.println("Updated:         " + students.update(newStudent));
-            System.out.println("After update:    " + students.findById(newStudent.getId()).orElseThrow());
+            demo.setFullName("Demo Student, renamed (run " + RUN + ")");
+            System.out.println("Updated:          " + students.update(demo));
+            System.out.println("After update:     " + students.findById(demo.getId()).orElseThrow());
 
-            System.out.println("All students:");
-            students.findAll().forEach(student -> System.out.println("  " + student));
+            System.out.println("All students:     " + students.findAll().size() + " records, including the demo student");
 
-            System.out.println("Deactivated:     " + students.deactivate(newStudent.getId()));
-            System.out.println("After deactivate:" + students.findById(newStudent.getId()).orElseThrow());
+            System.out.println("Deactivated:      " + students.deactivate(demo.getId()));
+            System.out.println("After deactivate: " + students.findById(demo.getId()).orElseThrow());
 
-            System.out.println("Deleted (no history): " + students.delete(newStudent.getId()));
-            System.out.println("Found after delete: " + students.findById(newStudent.getId()).isPresent());
+            System.out.println("Deleted (no history): " + students.delete(demo.getId()));
+            System.out.println("Found after delete:   " + students.findById(demo.getId()).isPresent());
         } finally {
-            removeIfLeft(() -> students.findById(newStudent.getId()).isPresent(), () -> students.delete(newStudent.getId()));
+            removeIfLeft(() -> students.findById(demo.getId()).isPresent(), () -> students.delete(demo.getId()));
         }
-
-        Student seeded = students.findById(SEEDED_STUDENT_ID).orElseThrow();
-        System.out.println("Trying to delete " + seeded.getFullName() + ", who has sessions and rates:");
-        try {
-            students.delete(SEEDED_STUDENT_ID);
-            System.out.println("  Unexpected: the delete succeeded");
-        } catch (RecordInUseException e) {
-            System.out.println("  Refused: " + e.getMessage());
-        }
-        System.out.println("  Still there:   " + students.findById(SEEDED_STUDENT_ID).orElseThrow());
     }
 
-    private static void showTutorCrud(TutorDao tutors) {
+    private static void showTutorCrud(TutorDao tutors, DemoHistory history) {
         heading("Tutors");
-        Tutor newTutor = tutors.create(new Tutor("Kwesi Asante"));
+        Tutor demo = tutors.create(new Tutor("Demo Tutor (run " + RUN + ")"));
+        Long subjectId = null;
         try {
-            System.out.println("Created:         " + newTutor);
-            System.out.println("Found by id:     " + tutors.findById(newTutor.getId()).orElseThrow());
+            System.out.println("Created:          " + demo);
+            System.out.println("Found by id:      " + tutors.findById(demo.getId()).orElseThrow());
 
-            newTutor.setFullName("Kwesi Asante-Owusu");
-            System.out.println("Updated:         " + tutors.update(newTutor));
-            System.out.println("After update:    " + tutors.findById(newTutor.getId()).orElseThrow());
+            demo.setFullName("Demo Tutor, renamed (run " + RUN + ")");
+            System.out.println("Updated:          " + tutors.update(demo));
+            System.out.println("After update:     " + tutors.findById(demo.getId()).orElseThrow());
 
-            System.out.println("All tutors:");
-            tutors.findAll().forEach(tutor -> System.out.println("  " + tutor));
+            System.out.println("All tutors:       " + tutors.findAll().size() + " records, including the demo tutor");
 
-            System.out.println("Deactivated:     " + tutors.deactivate(newTutor.getId()));
-            System.out.println("After deactivate:" + tutors.findById(newTutor.getId()).orElseThrow());
+            System.out.println("Deactivated:      " + tutors.deactivate(demo.getId()));
+            System.out.println("After deactivate: " + tutors.findById(demo.getId()).orElseThrow());
 
-            System.out.println("Deleted (no history): " + tutors.delete(newTutor.getId()));
-            System.out.println("Found after delete: " + tutors.findById(newTutor.getId()).isPresent());
+            subjectId = history.linkToDemoSubject(demo.getId(), "Demo Subject (run " + RUN + ")");
+            System.out.println("Gave the demo tutor a history: an UNVERIFIED link to demo subject " + subjectId);
+            try {
+                tutors.delete(demo.getId());
+                System.out.println("  Unexpected: the delete succeeded");
+            } catch (RecordInUseException e) {
+                System.out.println("  Delete refused: " + e.getMessage());
+            }
+            System.out.println("  Still there:    " + tutors.findById(demo.getId()).orElseThrow());
+
+            history.removeDemoSubject(demo.getId(), subjectId);
+            subjectId = null;
+            System.out.println("Removed the demo link and subject.");
+            System.out.println("Deleted (history removed): " + tutors.delete(demo.getId()));
+            System.out.println("Found after delete:        " + tutors.findById(demo.getId()).isPresent());
         } finally {
-            removeIfLeft(() -> tutors.findById(newTutor.getId()).isPresent(), () -> tutors.delete(newTutor.getId()));
+            Long leftSubject = subjectId;
+            if (leftSubject != null) {
+                removeIfLeft(() -> true, () -> history.removeDemoSubject(demo.getId(), leftSubject));
+            }
+            removeIfLeft(() -> tutors.findById(demo.getId()).isPresent(), () -> tutors.delete(demo.getId()));
         }
-
-        Tutor seeded = tutors.findById(SEEDED_TUTOR_ID).orElseThrow();
-        System.out.println("Trying to delete " + seeded.getFullName() + ", who has sessions and subjects:");
-        try {
-            tutors.delete(SEEDED_TUTOR_ID);
-            System.out.println("  Unexpected: the delete succeeded");
-        } catch (RecordInUseException e) {
-            System.out.println("  Refused: " + e.getMessage());
-        }
-        System.out.println("  Still there:   " + tutors.findById(SEEDED_TUTOR_ID).orElseThrow());
     }
 
-    /** Deletes a new record that a failed step left behind, without hiding the original failure. */
-    private static void removeIfLeft(java.util.function.BooleanSupplier stillThere, Runnable delete) {
+    /** Deletes a demo record that a failed step left behind, without hiding the original failure. */
+    private static void removeIfLeft(BooleanSupplier stillThere, Runnable delete) {
         try {
             if (stillThere.getAsBoolean()) {
                 delete.run();
             }
         } catch (DataAccessException e) {
-            System.err.println("Could not remove the new record: " + e.getMessage());
+            System.err.println("Could not remove a demo record: " + e.getMessage());
         }
     }
 
     private static void heading(String title) {
         System.out.println();
         System.out.println("== " + title + " ==");
+    }
+
+    /**
+     * Gives the demo tutor a history outside the two DAOs: a demo subject and an UNVERIFIED
+     * tutor-subject link. Every statement is parameterised, and each change runs in its own
+     * transaction under the configured staff user, because {@code tutor_subject} is audited.
+     */
+    private static final class DemoHistory {
+
+        private static final String SET_STAFF_USER = "SELECT set_config('brightpath.staff_user_id', ?, true)";
+        private static final String INSERT_SUBJECT =
+                "INSERT INTO brightpath.subject (subject_name) VALUES (?) RETURNING subject_id";
+        private static final String INSERT_LINK =
+                "INSERT INTO brightpath.tutor_subject (tutor_id, subject_id, qualification_status) VALUES (?, ?, 'UNVERIFIED')";
+        private static final String DELETE_LINK =
+                "DELETE FROM brightpath.tutor_subject WHERE tutor_id = ? AND subject_id = ?";
+        private static final String DELETE_SUBJECT = "DELETE FROM brightpath.subject WHERE subject_id = ?";
+
+        private final ConnectionProvider connections;
+        private final long staffUserId;
+
+        DemoHistory(ConnectionProvider connections, long staffUserId) {
+            this.connections = connections;
+            this.staffUserId = staffUserId;
+        }
+
+        long linkToDemoSubject(long tutorId, String subjectName) {
+            try (Connection connection = connections.getConnection()) {
+                connection.setAutoCommit(false);
+                try {
+                    setStaffUser(connection);
+                    long subjectId;
+                    try (PreparedStatement insert = connection.prepareStatement(INSERT_SUBJECT)) {
+                        insert.setString(1, subjectName);
+                        try (ResultSet keys = insert.executeQuery()) {
+                            if (!keys.next()) {
+                                throw new SQLException("The database returned no generated subject_id");
+                            }
+                            subjectId = keys.getLong("subject_id");
+                        }
+                    }
+                    try (PreparedStatement link = connection.prepareStatement(INSERT_LINK)) {
+                        link.setLong(1, tutorId);
+                        link.setLong(2, subjectId);
+                        link.executeUpdate();
+                    }
+                    connection.commit();
+                    return subjectId;
+                } catch (SQLException | RuntimeException e) {
+                    connection.rollback();
+                    throw e;
+                }
+            } catch (SQLException e) {
+                throw new DataAccessException("Failed to give demo tutor " + tutorId + " a history", e);
+            }
+        }
+
+        void removeDemoSubject(long tutorId, long subjectId) {
+            try (Connection connection = connections.getConnection()) {
+                connection.setAutoCommit(false);
+                try {
+                    setStaffUser(connection);
+                    try (PreparedStatement unlink = connection.prepareStatement(DELETE_LINK)) {
+                        unlink.setLong(1, tutorId);
+                        unlink.setLong(2, subjectId);
+                        unlink.executeUpdate();
+                    }
+                    try (PreparedStatement delete = connection.prepareStatement(DELETE_SUBJECT)) {
+                        delete.setLong(1, subjectId);
+                        delete.executeUpdate();
+                    }
+                    connection.commit();
+                } catch (SQLException | RuntimeException e) {
+                    connection.rollback();
+                    throw e;
+                }
+            } catch (SQLException e) {
+                throw new DataAccessException("Failed to remove demo subject " + subjectId, e);
+            }
+        }
+
+        private void setStaffUser(Connection connection) throws SQLException {
+            try (PreparedStatement statement = connection.prepareStatement(SET_STAFF_USER)) {
+                statement.setString(1, Long.toString(staffUserId));
+                statement.execute();
+            }
+        }
     }
 }

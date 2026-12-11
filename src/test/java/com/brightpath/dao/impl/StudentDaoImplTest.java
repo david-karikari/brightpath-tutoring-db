@@ -14,13 +14,16 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -35,6 +38,8 @@ class StudentDaoImplTest {
     Connection connection;
     @Mock
     PreparedStatement statement;
+    @Mock
+    ResultSet noRows;
 
     @ParameterizedTest(name = "name [{0}]")
     @NullAndEmptySource
@@ -111,6 +116,23 @@ class StudentDaoImplTest {
 
         assertEquals(DataAccessException.class, thrown.getClass(), "must not be reported as RecordInUseException");
         assertSame(refused, thrown.getCause());
+    }
+
+    @Test
+    void createWithNoGeneratedKeyFailsAndIsRolledBack() throws SQLException {
+        when(connections.getConnection()).thenReturn(connection);
+        when(connection.prepareStatement(anyString())).thenReturn(statement);
+        when(statement.executeQuery()).thenReturn(noRows);
+        when(noRows.next()).thenReturn(false);
+        Student student = new Student("Esi Quaye");
+
+        DataAccessException thrown = assertThrows(DataAccessException.class,
+                () -> new StudentDaoImpl(connections, 1).create(student));
+
+        assertEquals("The database returned no generated student_id", thrown.getCause().getMessage());
+        assertNull(student.getId(), "no id may be set when none was returned");
+        verify(connection).rollback();
+        verify(connection, never()).commit();
     }
 
     private void givenDeleteFailsWith(SQLException failure) throws SQLException {

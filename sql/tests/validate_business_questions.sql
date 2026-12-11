@@ -79,3 +79,82 @@ WHERE ts.status = 'HELD'
   AND sp.attendance_status = 'ATTENDED'
   AND ts.scheduled_start >= TIMESTAMPTZ '2025-02-01 00:00 Africa/Accra'
   AND ts.scheduled_start <  TIMESTAMPTZ '2025-03-01 00:00 Africa/Accra';
+
+-- V6 monthly_tutor_summary against Q1: sessions delivered per tutor in February
+-- Expected: PASS (every tutor has one row, and the view agrees with the Q1 rule for each)
+WITH q1 AS (
+    SELECT t.tutor_id,
+           count(ts.tutoring_session_id) FILTER (
+               WHERE ts.status = 'HELD'
+                 AND EXISTS (SELECT 1 FROM session_participant AS sp
+                             WHERE sp.tutoring_session_id = ts.tutoring_session_id
+                               AND sp.attendance_status = 'ATTENDED')) AS delivered
+    FROM tutor AS t
+    LEFT JOIN tutoring_session AS ts
+           ON ts.tutor_id = t.tutor_id
+          AND ts.scheduled_start >= TIMESTAMPTZ '2025-02-01 00:00 Africa/Accra'
+            AND ts.scheduled_start <  TIMESTAMPTZ '2025-03-01 00:00 Africa/Accra'
+    GROUP BY t.tutor_id
+),
+view_february AS (
+    SELECT tutor_id, sessions_delivered FROM monthly_tutor_summary WHERE month = DATE '2025-02-01'
+)
+SELECT count(*) FILTER (WHERE v.tutor_id IS NULL OR q1.tutor_id IS NULL
+                           OR v.sessions_delivered <> q1.delivered)  AS tutors_disagreeing,
+       CASE WHEN count(*) FILTER (WHERE v.tutor_id IS NULL OR q1.tutor_id IS NULL
+                                     OR v.sessions_delivered <> q1.delivered) = 0
+            THEN 'PASS' ELSE 'FAIL' END                              AS result
+FROM view_february AS v
+FULL JOIN q1 ON q1.tutor_id = v.tutor_id;
+
+-- V7 monthly_tutor_summary against Q2: February revenue
+-- Expected: PASS (both totals 2100.00, one row per tutor)
+WITH totals AS (
+    SELECT (SELECT sum(revenue_ghs) FROM monthly_tutor_summary WHERE month = DATE '2025-02-01') AS view_revenue_ghs,
+           (SELECT sum(round(sp.applied_hourly_rate_ghs * ts.duration_minutes / 60.0, 2))
+            FROM session_participant AS sp
+            JOIN tutoring_session AS ts ON ts.tutoring_session_id = sp.tutoring_session_id
+            WHERE ts.status = 'HELD'
+              AND sp.attendance_status = 'ATTENDED'
+              AND ts.scheduled_start >= TIMESTAMPTZ '2025-02-01 00:00 Africa/Accra'
+            AND ts.scheduled_start <  TIMESTAMPTZ '2025-03-01 00:00 Africa/Accra')                                                                  AS q2_revenue_ghs,
+           (SELECT count(*) FROM monthly_tutor_summary WHERE month = DATE '2025-02-01')    AS tutor_rows,
+           (SELECT count(*) FROM tutor)                                                    AS tutors
+)
+SELECT view_revenue_ghs, q2_revenue_ghs, tutor_rows,
+       CASE WHEN view_revenue_ghs = q2_revenue_ghs AND tutor_rows = tutors THEN 'PASS' ELSE 'FAIL' END AS result
+FROM totals;
+
+-- V8 monthly_tutor_summary hours, no-shows, cancellations and open sessions in February
+-- Expected: PASS (the view's totals equal the same counts taken straight from the sessions)
+WITH direct AS (
+    SELECT round(coalesce(sum(ts.duration_minutes) FILTER (
+               WHERE ts.status = 'HELD'
+                 AND EXISTS (SELECT 1 FROM session_participant AS sp
+                             WHERE sp.tutoring_session_id = ts.tutoring_session_id
+                               AND sp.attendance_status = 'ATTENDED')), 0) / 60.0, 2)      AS hours,
+           count(*) FILTER (WHERE ts.status = 'CANCELLED')                                 AS cancelled,
+           count(*) FILTER (WHERE ts.status = 'SCHEDULED')                                 AS still_scheduled,
+           (SELECT count(*) FROM session_participant AS sp
+            JOIN tutoring_session AS t2 ON t2.tutoring_session_id = sp.tutoring_session_id
+            WHERE sp.attendance_status = 'NO_SHOW'
+              AND t2.scheduled_start >= TIMESTAMPTZ '2025-02-01 00:00 Africa/Accra'
+              AND t2.scheduled_start <  TIMESTAMPTZ '2025-03-01 00:00 Africa/Accra')       AS no_shows
+    FROM tutoring_session AS ts
+    WHERE ts.scheduled_start >= TIMESTAMPTZ '2025-02-01 00:00 Africa/Accra'
+            AND ts.scheduled_start <  TIMESTAMPTZ '2025-03-01 00:00 Africa/Accra'
+),
+from_view AS (
+    SELECT sum(hours_delivered)          AS hours,
+           sum(sessions_cancelled)       AS cancelled,
+           sum(sessions_still_scheduled) AS still_scheduled,
+           sum(student_no_shows)         AS no_shows
+    FROM monthly_tutor_summary
+    WHERE month = DATE '2025-02-01'
+)
+SELECT v.hours, d.hours AS direct_hours, v.cancelled, d.cancelled AS direct_cancelled,
+       v.still_scheduled, d.still_scheduled AS direct_still_scheduled, v.no_shows, d.no_shows AS direct_no_shows,
+       CASE WHEN (v.hours, v.cancelled, v.still_scheduled, v.no_shows)
+               = (d.hours, d.cancelled, d.still_scheduled, d.no_shows)
+            THEN 'PASS' ELSE 'FAIL' END AS result
+FROM from_view AS v CROSS JOIN direct AS d;

@@ -179,6 +179,13 @@ checks (check_no, check_name, expected, actual) AS (
             ('tutoring_session_tutoring_session_id_seq', (SELECT max(tutoring_session_id) FROM tutoring_session))) v(seq, max_id)
          JOIN pg_sequences ps ON ps.schemaname = 'brightpath' AND ps.sequencename = v.seq
          WHERE coalesce(ps.last_value, 0) < v.max_id)
+    UNION ALL SELECT 39, 'excluded source rows kept for review (session 40)', 'sessions.csv:40',
+        (SELECT string_agg(source_file || ':' || source_key, ',' ORDER BY source_key) FROM legacy_exclusion)
+    UNION ALL SELECT 40, 'progress notes without an audit entry', '0',
+        (SELECT count(*)::text FROM progress_note AS pn
+         WHERE NOT EXISTS (SELECT 1 FROM audit_log AS a
+                           WHERE a.entity_name = 'progress_note' AND a.action = 'INSERT'
+                             AND (a.entity_key::jsonb ->> 'progress_note_id')::bigint = pn.progress_note_id))
 )
 SELECT check_no, CASE WHEN expected = actual THEN 'PASS' ELSE 'FAIL' END AS result,
        check_name, expected, actual

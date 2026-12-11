@@ -67,13 +67,13 @@ src/test/java/com/brightpath/  JUnit 5 unit and integration tests (see TESTING.m
 2. `DatabaseConnection` passes the URL, user and password to `DriverManager.getConnection`. The driver is found automatically from the classpath.
 3. Each DAO operation opens its own connection and closes it when the operation ends.
 
-An application making a handful of calls doesn't need a connection pool. Because the DAOs only depend on `ConnectionProvider`, a pool could be added later without changing them.
+**Why there is no connection pool.** `Main` is a short-lived, single-user program that makes about twenty calls and exits. A pool pays off when many requests share connections over a long time; here it would add a dependency, settings and shutdown handling for a saving of roughly 70 ms per call ([PERFORMANCE_ANALYSIS §4.4](PERFORMANCE_ANALYSIS.md)). It becomes worth adding when this layer is used by a long-running or multi-user application, such as a web service. Because the DAOs depend only on `ConnectionProvider`, a pooled `DataSource` (for example HikariCP) can then be supplied without changing them.
 
 ### Using PreparedStatement
 
 - **Every statement is a `PreparedStatement`.** Values are always bound with `setString`, `setLong`, `setBoolean` or `setNull`. No SQL is built by joining strings with values.
 - **The SQL is fixed.** Each statement is a `static final` text block that names its schema, table and columns. There is no `SELECT *`.
-- **New ids come back from the insert.** `INSERT ... RETURNING student_id` (or `tutor_id`) returns the id the identity column generated, which is set on the object.
+- **New ids come back from the insert.** `INSERT ... RETURNING student_id` (or `tutor_id`) returns the id the identity column generated, which is set on the object. The DAO checks `ResultSet.next()` first. If no row came back, it throws, the transaction is rolled back, and the caller gets a `DataAccessException`; no id is set.
 - **Missing values are bound as SQL NULL.** A missing staff user is bound with `setNull(..., Types.BIGINT)`. When reading, `wasNull()` maps NULL back to `null` instead of 0.
 - **Results are read with a `ResultSet`, by column name.** A `map` method in each DAO turns a row into a model object.
 
@@ -133,48 +133,41 @@ Edit `config/database.properties` between the two commands if your database diff
 
 ### What `Main` does
 
-It changes only the records it creates itself (student Ama Boateng, tutor Kwesi Asante) and deletes them at the end. For students and then tutors it:
+It works only on records it creates itself. Each is named `Demo Student (run <time>)`, `Demo Tutor (run <time>)` or `Demo Subject (run <time>)`, so it is easy to spot, and no seeded id is read, changed or deleted. For students and then tutors it:
 
-1. creates a new record and prints the id the database assigned;
+1. creates a demo record and prints the id the database assigned;
 2. reads it back by id;
 3. updates its name and reads it again;
-4. lists all records;
-5. deactivates the new record and shows `active=false`;
-6. deletes it, which is permitted because it has no history, and shows that it is gone;
-7. tries to delete a seeded record with history (Selorm Agbeko, Mr Adjei). The database refuses, the DAO reports `RecordInUseException`, and the record is shown unchanged.
+4. counts all records;
+5. deactivates the demo record and shows `active=false`;
+6. **students:** deletes the demo student, which is permitted because it has no history, and shows that it is gone;
+7. **tutors:** shows a refused delete on its own data. It gives the demo tutor a history (a demo subject and an UNVERIFIED `tutor_subject` link), tries to delete the tutor, and shows the `RecordInUseException` and the tutor still there. It then removes the link and the subject, and deletes the tutor.
 
-If a step fails part-way, a `finally` block removes the new record so it is not left behind.
+The link and subject are written by a small helper inside `Main`, because the two DAOs cover only students and tutors. It uses `PreparedStatement`s and sets the staff user in each transaction, because `tutor_subject` is audited.
+
+If a step fails part-way, `finally` blocks remove whatever demo records are left, so each run cleans up after itself and can be repeated.
 
 ### Result of the run
 
-All steps succeeded and the program exited with code 0. The output began:
+Run twice against `brightpath_tutoring` (2026-12-11). Both runs exited with code 0. The refused delete printed:
 
 ```
-== Connection ==
-Connected to jdbc:postgresql://localhost:5432/brightpath_tutoring as postgres
-PostgreSQL 18.7, driver PostgreSQL JDBC Driver 42.7.15
+Gave the demo tutor a history: an UNVERIFIED link to demo subject 9
+  Delete refused: Tutor 12 has sessions or subjects on record and cannot be deleted; deactivate the tutor instead
+  Still there:    Tutor[id=12, fullName=Demo Tutor, renamed (run 2026-12-11 22:43:05), staffUserId=null, active=false]
+Removed the demo link and subject.
+Deleted (history removed): true
 ```
 
-The two refused deletes printed:
-
-```
-Trying to delete Selorm Agbeko, who has sessions and rates:
-  Refused: Student 1 has rates, sessions or other history and cannot be deleted; deactivate the student instead
-Trying to delete Mr Adjei, who has sessions and subjects:
-  Refused: Tutor 1 has sessions or subjects on record and cannot be deleted; deactivate the tutor instead
-```
-
-**Checked after the run:**
-- The `student` and `tutor` tables hash the same as before: 7 students and 4 tutors, unchanged.
-- `student_rate` and `session_participant` still hold 9 and 38 rows.
+**Checked before and after the two runs:** `student`, `tutor`, `subject`, `tutor_subject` and `tutoring_session` hash exactly the same. `audit_log` grew by 12 rows, 6 per run (section 6).
 
 ## 6. Limitations imposed by the business rules
 
 - **Delete works only for records with no history.** In practice that means a record created by mistake. Students and tutors with rates, sessions or subjects cannot be deleted. The database refuses, and the DAO reports it as `RecordInUseException`. The supported alternative is `deactivate`, which keeps every historical record.
 - **Deleting a student also deletes their guardian links.** `student_guardian` is `ON DELETE CASCADE`, so the student's links to guardians go with them; the guardians themselves are kept. A student with rates or sessions cannot be deleted at all.
 - **Each run leaves traces in the database:**
-  - **Audit entries:** each student change writes an audit entry, as the model requires. Each run adds four `audit_log` rows for the new student: insert, update, deactivate and delete. Tutors have no audit trigger in the schema.
-  - **Used ids:** identity values are not reused, so each run uses up one student id and one tutor id.
+  - **Audit entries:** each run adds six permanent `audit_log` rows: four for the demo student (insert, update, deactivate, delete) and two for the demo `tutor_subject` link (insert, delete). The audit log can never be changed. `tutor` and `subject` have no audit trigger.
+  - **Used ids:** identity values are not reused, so each run uses up one student, tutor and subject id.
 - **Linking a tutor to a staff user:**
   - `staff_user_id` must name an existing staff user and cannot be shared by two tutors.
   - The database enforces both. A violation surfaces as `DataAccessException` with the server's message.

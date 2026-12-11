@@ -265,3 +265,5 @@ psql -h localhost -U postgres -d brightpath_tutoring -f sql/performance_indexes.
 ```
 
 `explain_queries.sql` uses ids from the real data (student 4, tutor 1, session 36). On the synthetic database the same ids exist but refer to synthetic rows.
+
+**Later change (revision 3):** Q4 in `sql/business_questions.sql` and `sql/performance/explain_queries.sql` now also looks up the rate in force on each date of the history: one small lookup on `student_rate` per history row (a sequential scan of 9 rows on the real data, 0.9 ms in total for Q4). The Q4 timings above were measured on the earlier version.

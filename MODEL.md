@@ -1,5 +1,7 @@
 # Bright Path Tutoring Centre — Data Model (Draft for Review)
 
+> **Status (revision 4, 2026-12-11).** Sections 1–16 are the model as committed before the schema, kept as written so the review can see what was decided up front (revision 4 redraws one part of the conceptual ERD; §17.2 row 10). Section 17 records where the built database differs from this draft or settles what the draft left open, and defines the approval terms used in all documents.
+
 **Source tags used throughout**
 
 | Tag | Meaning |
@@ -195,6 +197,8 @@ The centre needs a database that:
 *Reading the notation (crow's foot):* a double bar means exactly one, a bar with a circle means zero or one, a crow's foot with a bar means one or more, and a crow's foot with a circle means zero or more. Example: TUTOR — SESSION ("delivers") — a session has exactly one tutor; a tutor delivers zero or more sessions. Audit entries describe changes to any important record; those links are deliberately not drawn as relationships (see §10).
 
 Revision 2 adds STUDENT_RATE **is applied to** SESSION_PARTICIPATION (R12). Staff confirmation of a qualification (R10) belongs to the Tutor–Subject relationship itself, so it appears only in the logical ERD, on `tutor_subject`.
+
+Revision 4 draws the tutor qualification as the associative entity TUTOR_QUALIFICATION in place of the TUTOR–SUBJECT line (§17.2 row 10). The diagram as first committed is in the history of `docs/erd/conceptual-erd.svg`.
 
 ---
 
@@ -948,3 +952,59 @@ The audit log could, in principle, reconstruct everything. Reschedules are model
 | 2 | Capacity enforcement and concurrency defined (§6.7); AMB-30 added. | Finding 4. |
 | 2 | Time semantics defined (§6.8): `timestamptz` / `date`, Africa/Accra, JDBC types, range helper; AMB-14 revised; HR-10. | Finding 5. |
 | 2 | `UNIQUE (student_id, effective_from)` shown as **UK1** in text and diagram. | Finding 6 (already modelled; clarified). |
+| 3 | Section 17 added: corrections after implementation, the approval terms, `legacy_exclusion`, the progress-note audit and the `monthly_tutor_summary` view. | Rubric assessment: the draft must agree with the schema. |
+| 4 | Conceptual ERD: TUTOR_QUALIFICATION drawn as an associative entity (§17.2 row 10). Blank student and tutor names refused (§17.5). Status transitions and the legacy-import exception corrected (§17.2 rows 13–14). | Rubric assessment and reassessment. |
+
+---
+
+## 17. Revision 3 — after implementation (2026-12-11)
+
+### 17.1 Approval terms used in every document
+
+| Term | Meaning |
+|---|---|
+| **Approved** | A design decision accepted by the reviewer for implementation (the revision 2 check-in, §14.1) and then built. |
+| **Adopted, awaiting the manager's confirmation** | A business fact only the centre manager can confirm. The proposed answer is built and tested, and its "impact if wrong" is documented. Every §14.2 item is of this kind or now implemented (§17.3). |
+
+So "the approved model" (for example in the existing-system assessment) means the design; "awaiting confirmation" (§14.2, DDL_DESIGN §13, SEED_DATA §10) means the business facts behind it. They do not contradict each other.
+
+### 17.2 Corrections to the draft
+
+| # | Draft says | What is built (`sql/schema.sql`) |
+|---|---|---|
+| 1 | §6.3 lists `tutor` → `tutoring_session` and `subject` → `tutoring_session` Restrict rules | There are no direct foreign keys. A session refers to its qualification through the composite FK (`tutor_id`, `subject_id`) → `tutor_subject`, with ON DELETE RESTRICT, so tutor and subject are protected through that pair. The logical ERD already shows it this way. |
+| 2 | §9.1: other rate rows "are not deleted while sessions fall in their period", implying unused rates may be deleted | **No rate row is ever deleted** (`student_rate_no_delete`, test R18). A mistyped rate is corrected in place, and the audit log keeps the before and after. |
+| 3 | §6.4: "two deliberate points" | There are three (reschedule from-slot, billed rate, `max_participants`). The full functional-dependency argument, 1NF → BCNF, is in [DESIGN_RATIONALE §3](docs/DESIGN_RATIONALE.md). |
+| 4 | §10 and AMB-13: audit mechanism "deferred to physical design" | **Database triggers** (`audit_row_change`) on `student`, `guardian`, `student_guardian`, `tutor_subject`, `student_rate`, `tutoring_session`, `session_participant`, `session_reschedule`, `progress_note` and `legacy_exclusion`. A change without `brightpath.staff_user_id` is refused. `audit_log` refuses UPDATE, DELETE and TRUNCATE. Not audited: `tutor`, `subject`, `staff_user`. |
+| 5 | AMB-10: notes need "the same … audit as everything else" | True from revision 3: `progress_note_audit` was added. Notes may be corrected; every change is recorded. |
+| 6 | §13 TBDs | DR-07: CHECK constraints. DR-09: capacity trigger under a row lock. DR-13 and HR-08: the triggers in row 4. HR-03/04 chain consistency: `session_reschedule_rules` and `session_reschedule_apply`. FR rows, DAO entities: `student` and `tutor`. |
+| 7 | §14.2 item 14: DAO entities "to be confirmed" | `student` and `tutor`, implemented in `src/main/java`. |
+| 8 | AMB-22: emails "stored lowercase" | The schema enforces case-insensitive uniqueness (`guardian_email_unique` on `lower(email)`). The seed lowercases legacy emails; new entries keep the case typed. |
+| 9 | Q3 wording: the glossary and §14.2 item 5 count withdrawals; the AMB-07 entry mentions only cancellations | The implemented rule: **missed = no-show, withdrawal, or any cancellation; reschedules are not missed.** AMB-07 decides only which cancellations count (all, for now). |
+| 10 | §4.1 lists the tutor qualification as an entity; the conceptual ERD showed TUTOR–SUBJECT as a relationship | It is the associative entity `tutor_subject`, carrying `qualification_status`, `confirmed_by` and `confirmed_at` (logical ERD and schema). **Revision 4 redraws the conceptual ERD to match:** TUTOR **holds** TUTOR_QUALIFICATION, which **is covered by** SUBJECT (each qualification: exactly one tutor and one subject; a tutor or subject: zero or more). It is an entity because it has its own facts (status, who confirmed it and when) and because sessions depend on it. SESSION keeps its lines to TUTOR and SUBJECT; the rule that the pair must be a qualification is the composite foreign key in the logical ERD. Staff confirmation stays out of the conceptual diagram, as §5 says. |
+| 11 | Rules not in the draft | Built and documented in [DDL_DESIGN §10](docs/DDL_DESIGN.md): only SCHEDULED sessions can be rescheduled; a session's time changes only through a reschedule; the billed rate of an attended participation cannot change; a participant can be deleted only while BOOKED in a SCHEDULED session. |
+| 12 | AMB-02: session 40 "rejected and documented" | The source row is kept unchanged in a new table, `legacy_exclusion` (source file, key, the raw row as JSON, reason, who and when), so the manager can decide on it from the database. |
+| 13 | §4.1 (SessionStatusHistory rejected): status has "only two possible transitions" | More are allowed: a CANCELLED session can be brought back to SCHEDULED if its slot is still free (DDL_DESIGN U3), and a HELD session can be changed back while no attendance is recorded, to correct a mistake. Bringing a session back must clear its cancellation details (`tutoring_session_cancellation_check`), so who cancelled it and why survive only in the audit log, which records every status change. That still covers what a status-history table would hold, so the entity stays rejected. |
+| 14 | §6.7 and DR-17: only CONFIRMED qualifications can be booked | True, with one exception for loading old data (AMB-01): a change made with `brightpath.legacy_import = 'on'` may use an UNVERIFIED pair. From revision 4 the exception applies only when the staff user making the change has role SYSTEM (the seed's `legacy.import` user). Any other user is refused even with the setting on (test R59). Existing databases get this from `sql/upgrade_legacy_import_guard.sql`. |
+
+### 17.3 Status of §14.2
+
+- **Implemented and tested, no business confirmation needed:** AMB-08, AMB-10, AMB-11, AMB-13, AMB-16, AMB-17, AMB-30, and item 14.
+- **Adopted, awaiting the manager's confirmation:**
+  - AMB-01 / 28 (which UNVERIFIED pairs are real);
+  - AMB-02 (session 39 or 40);
+  - AMB-03 (opening-rate date);
+  - AMB-04 (rate for a rescheduled session; Q4 now shows the rate in force on every date in the history, including GHS 50 on the original booking date);
+  - AMB-06 / 07 (Q3 definition);
+  - AMB-15 / 18 (group pricing, no-shows not billed).
+
+  The effect of each different answer is listed in [BUSINESS_QUESTIONS_RESULTS.md](docs/BUSINESS_QUESTIONS_RESULTS.md).
+
+### 17.4 Added in revision 3
+
+- **`legacy_exclusion`** (row 12 above): an entity outside the business model, holding source rows the migration did not load. Audited. **It is deliberately not drawn in the ERDs:** it is a record of the migration, not business data, its only link is `excluded_by` → `staff_user`, and no business question uses it. It is listed in [DDL_DESIGN §14](docs/DDL_DESIGN.md).
+- **`monthly_tutor_summary`** view: one row per tutor per month with sessions and hours delivered, attendance, cancellations, unrecorded sessions and revenue, using the Q1 and Q2 rules. It is the improvement beyond the brief ([DESIGN_RATIONALE §6](docs/DESIGN_RATIONALE.md)).
+
+### 17.5 Added in revision 4
+
+- **Names may not be blank.** `student.full_name` and `tutor.full_name` were NOT NULL only, so an empty or whitespace-only name could be stored. Both now have a CHECK (`student_full_name_not_blank`, `tutor_full_name_not_blank`) that refuses a name made only of spaces, tabs or line breaks. Existing databases get it from `sql/upgrade_nonblank_names.sql`, which changes no rows.

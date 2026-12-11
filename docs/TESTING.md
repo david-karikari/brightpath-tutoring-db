@@ -45,7 +45,7 @@ If Docker becomes a standard part of the environment, `DatabaseTestSupport` is t
 | Run by | Surefire, in `mvn test` | Failsafe, in `mvn verify` |
 | Database | None; JDBC objects are mocked | `brightpath_tutoring_test` |
 | Classes | `DatabaseConfigTest`, `TestDatabaseTest`, `ModelTest`, `JdbcSupportTest`, `StudentDaoImplTest`, `TutorDaoImplTest` | `StudentDaoIT`, `TutorDaoIT`, `RealTransactionIT` |
-| Count | 56 | 43 |
+| Count | 58 | 43 |
 
 Test support classes, in `src/test/java` only:
 - **`TestDatabase`:** loads the test database settings, and refuses any database whose name doesn't end in `_test`.
@@ -117,7 +117,7 @@ It uses tutors because the tutor table has no audit trigger. The tutor it create
 
 ## 5. What is covered
 
-### Unit tests (56)
+### Unit tests (58)
 - **`DatabaseConfigTest` (10):**
   - reads every setting from the file;
   - environment variables override the file;
@@ -137,8 +137,9 @@ It uses tutors because the tutor table has no audit trigger. The tutor it create
   - reads use no transaction and wrap errors with a description;
   - SQLSTATE `23001` and `23503` count as "still referenced", while `23505`, `08006` and a missing state don't;
   - a `23503` on `audit_log_changed_by_fkey` (unknown staff user) does not count as "still referenced".
-- **`StudentDaoImplTest` (10), `TutorDaoImplTest` (9):**
+- **`StudentDaoImplTest` (11), `TutorDaoImplTest` (10):**
   - a blank, empty or missing name, or an update without an id, is rejected before any connection is opened;
+  - an insert that returns no generated key fails with `DataAccessException`, is rolled back, and sets no id;
   - a foreign-key refusal on delete becomes `RecordInUseException`, keeps its cause and is rolled back;
   - other failures stay a plain `DataAccessException`;
   - a connection failure on a read or a write is wrapped as a plain `DataAccessException`, keeping its cause.
@@ -169,7 +170,7 @@ It uses tutors because the tutor table has no audit trigger. The tutor it create
 ./mvnw clean package
 ```
 
-- **`clean test`** runs the 56 unit tests. No database is needed.
+- **`clean test`** runs the 58 unit tests. No database is needed.
 - **`clean verify`** runs the unit tests, builds the jar, runs the 43 integration tests and writes the coverage report to `target/site/jacoco/index.html`.
 - **`clean package`** runs the unit tests and builds `target/brightpath-jdbc-1.0.0.jar`.
 
@@ -179,8 +180,8 @@ Run on Windows 11 with OpenJDK 25.0.5, Maven 3.9.16 (wrapper) and PostgreSQL 18.
 
 | Command | Total | Passed | Failed | Skipped |
 |---|---|---|---|---|
-| `./mvnw clean test` (unit) | 56 | 56 | 0 | 0 |
-| `./mvnw clean verify`: unit | 56 | 56 | 0 | 0 |
+| `./mvnw clean test` (unit) | 58 | 58 | 0 | 0 |
+| `./mvnw clean verify`: unit | 58 | 58 | 0 | 0 |
 | `./mvnw clean verify`: integration | 43 | 43 | 0 | 0 |
 | `./mvnw clean verify` with random ordering, two runs (before eight tests were added in the independent verification) | 91 each | 91 each | 0 | 0 |
 
