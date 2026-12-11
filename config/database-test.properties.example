@@ -1,0 +1,7 @@
+# Copy to config/database-test.properties (ignored by Git) for the integration tests.
+# Environment variables override these: BRIGHTPATH_TEST_DB_URL, BRIGHTPATH_TEST_DB_USER,
+# BRIGHTPATH_TEST_DB_PASSWORD. Leave the password empty to use your pgpass file.
+# The database name must end in _test; the tests refuse to run against any other database.
+db.url=jdbc:postgresql://localhost:5432/brightpath_tutoring_test
+db.user=postgres
+db.password=

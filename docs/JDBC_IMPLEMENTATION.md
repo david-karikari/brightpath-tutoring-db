@@ -48,13 +48,13 @@ src/main/java/com/brightpath/
     TutorDaoImpl.java          SQL and JDBC for tutors
   app/
     Main.java                  Runs each CRUD operation against the database
-src/test/java/com/brightpath/  Empty; the JUnit tests are the next stage
+src/test/java/com/brightpath/  JUnit 5 unit and integration tests (see TESTING.md)
 ```
 
 ### Why the DAO pattern
 
 - **SQL stays in one place.** All SQL and JDBC live in the `dao.impl` classes. The models are plain Java objects that know nothing about the database. `Main` works only through the `StudentDao` and `TutorDao` interfaces.
-- **Easy to change and to test.** Each DAO is written against an interface. A caller can be given a different implementation, such as a test double, without changing. The connection source is also an interface (`ConnectionProvider`), so the next stage's tests can point the DAOs at a test database.
+- **Easy to change and to test.** Each DAO is written against an interface. A caller can be given a different implementation, such as a test double, without changing. The connection source is also an interface (`ConnectionProvider`), so the tests point the DAOs at a test database ([TESTING.md](TESTING.md)).
 - **Only as much abstraction as it pays for:**
   - **One generic interface.** `CrudDao<T>` holds the six operations both entities share. The entity interfaces extend it, so each has a name to add entity-specific queries to later.
   - **No base class.** Repeated plumbing went into one small helper, `JdbcSupport`. There is no ORM, connection pool, framework or abstract DAO hierarchy.
@@ -84,7 +84,7 @@ The schema audits student changes with a trigger, and the trigger refuses a chan
 1. opens a connection and turns auto-commit off;
 2. runs `SELECT set_config('brightpath.staff_user_id', ?, true)` with the configured staff user. The `true` makes the setting last only for this transaction, so it cannot leak into another;
 3. runs the statement, then commits;
-4. rolls back and rethrows if anything fails.
+4. rolls back and rethrows if anything fails. If the rollback itself fails, that error is attached to the original one as a suppressed exception, so the real cause is never lost.
 
 The audit log therefore records every create, update, deactivation and delete under a real staff user (`centre.manager`, id 2, by default). The trigger is never bypassed.
 
