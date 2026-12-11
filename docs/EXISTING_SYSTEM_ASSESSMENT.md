@@ -815,7 +815,7 @@ All commands were run on Windows from the repository root unless stated. Output 
 | 8 | `psql … -f investigation/sql/business_questions.sql` | Exit 0. The Q4 summary first contained a typed-in reschedule count; it was replaced with a value computed from the chain and re-run. |
 | 9 | Steps 6–8 re-run in order from an empty schema | All three exit 0; 0 `ERROR` lines. Outputs saved to `investigation/results/*.out.txt`. |
 
-**Later change.** The three scripts were afterwards rewritten as plain SQL so they run in pgAdmin. The psql-only lines (`\copy`, `\echo`, `\pset`) were removed, and the section titles became comments. The queries themselves did not change. A fresh copy of the data, loaded the same way pgAdmin's import loads it, gave output identical to the saved `*.out.txt` files. The `.out.txt` files are the original psql runs, which is why they still show `===` section headings and `COPY` lines.
+**Later change.** The three scripts were afterwards rewritten as plain SQL so they run in pgAdmin. The psql-only `\echo` and `\pset` lines were removed, and the section titles became comments. `load_raw_csv.sql` keeps its three `\copy` lines, because loading the CSVs needs them; in pgAdmin, use its import tool for that step instead. The queries themselves did not change. A fresh copy of the data, loaded the same way pgAdmin's import loads it, gave output identical to the saved `*.out.txt` files. The `.out.txt` files are the original psql runs, which is why they still show `===` section headings and `COPY` lines.
 
 The scratch cluster lives in a temporary folder outside the repository and can be stopped with `pg_ctl -D <scratch>\pg\data stop`.
 

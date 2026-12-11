@@ -1,6 +1,6 @@
 -- Bright Path Tutoring Centre - load the CSV exports for investigation
 
-DROP SCHEMA raw_brightpath CASCADE;
+DROP SCHEMA IF EXISTS raw_brightpath CASCADE;
 CREATE SCHEMA raw_brightpath;
 SET search_path TO raw_brightpath;
 

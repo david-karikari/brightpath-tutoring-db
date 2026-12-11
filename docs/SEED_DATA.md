@@ -223,7 +223,7 @@ Each item below is implemented as MODEL.md proposes, but none is confirmed yet. 
 | Decision | Current seed behaviour | Change if the answer differs |
 |---|---|---|
 | AMB-02: which of sessions 39 and 40 happened | 39 kept, 40 excluded | Edit the `seed_excluded` row |
-| AMB-03: opening rate date | 2025-02-01 | One date in step 6 |
+| AMB-03: opening rate date | 2025-02-01 | One date in step 5 |
 | AMB-04: rate for a rescheduled session | Rate on the day it took place (session 36: GHS 60) | Billing rule in the schema trigger; needs review |
 | AMB-01 / AMB-28: which unverified pairs are real; whether `tutors.csv` counts as confirmed | 8 CONFIRMED, 5 UNVERIFIED | Data only: update `qualification_status` after the manager's review |
 | AMB-07: cancellation responsibility | Party `UNKNOWN` | Update the two sessions once known |

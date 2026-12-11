@@ -24,7 +24,7 @@ Start psql in the project folder, connected to `brightpath_tutoring`.
    - It uses the migrated legacy data (`sql/seed.sql`, added in the seed-data branch), so run the seed first.
    - Tests R01–R55. Each test is a `BEGIN … ROLLBACK` block. It passes when psql prints the error named on its `-- Expected error:` line. psql carries on to the next test, and nothing is saved.
 
-All SQL files are plain statements: no `DO` blocks and no helper functions. The only functions are the schema's own trigger functions, which enforce the rules.
+All SQL files are plain statements: no `DO` blocks and no helper functions. The only functions are the schema's own: the trigger functions that enforce the rules, and `session_slot`, which the double-booking exclusion constraint uses to turn a start and duration into a time range.
 
 Neither schema file loads any real data.
 
@@ -96,7 +96,7 @@ PostgreSQL does not index foreign keys automatically, so the important ones have
 | `tutoring_session_start_idx` | Date-range reports. |
 | `tutoring_session_tutor_subject_idx`, `tutoring_session_subject_idx`, `tutor_subject_subject_idx` | Subject reports; checking deletes. |
 | `session_participant_student_idx` | A student's sessions (Q2, Q3). |
-| `session_participant_applied_rate_idx` | Revenue joins (Q5); checking deletes. |
+| `session_participant_applied_rate_idx` | Revenue joins (Q2); checking deletes. |
 | `student_guardian_guardian_idx` | A guardian's students. |
 | `student_guardian_one_primary` (unique, partial) | One primary contact per student. |
 | `guardian_email_unique`, `subject_name_unique` (unique, on `lower(...)`) | Uniqueness ignoring case. |
@@ -250,7 +250,7 @@ The tests cover:
 **Not covered by the files:**
 - **Two simultaneous connections.** A single script cannot open two connections. This was tested during development (§5, §7); to repeat it, use two psql sessions.
 - **Database roles.** None exist yet (U6).
-- **Volume.** The February legacy data (seed-data branch) has been loaded, but performance at a larger volume has not been tested.
+- **Volume.** The February legacy data (seed-data branch) has been loaded, Performance at a larger, synthetic volume was tested later: see [PERFORMANCE_ANALYSIS.md](PERFORMANCE_ANALYSIS.md).
 
 ## 13. Unresolved decisions
 

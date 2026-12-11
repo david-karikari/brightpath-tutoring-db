@@ -3,6 +3,7 @@
 SET search_path TO brightpath;
 
 -- Q1 Sessions delivered per tutor in February 2025
+-- Note: delivered = HELD with at least one student ATTENDED; LEFT JOIN keeps tutors with none.
 WITH delivered_session AS (
     SELECT ts.tutoring_session_id,
            ts.tutor_id
@@ -23,6 +24,7 @@ GROUP BY t.tutor_id, t.full_name
 ORDER BY sessions_delivered DESC, tutor;
 
 -- Q2 Revenue by subject in February 2025
+-- Note: each attended student is charged the rate in force on the session's date, stored when attendance was recorded.
 WITH billed_participation AS (
     SELECT ts.subject_id,
            round(sp.applied_hourly_rate_ghs * ts.duration_minutes / 60.0, 2) AS charge_ghs
@@ -42,6 +44,7 @@ GROUP BY s.subject_id, s.subject_name
 ORDER BY revenue_ghs DESC, subject;
 
 -- Q3 Students with two or more missed sessions in February 2025
+-- Note: missed = no-show, withdrawal or cancelled session; reschedules are not counted; slipping = 2 or more.
 WITH february_participation AS (
     SELECT sp.student_id,
            sp.attendance_status,
@@ -101,6 +104,7 @@ LEFT JOIN february_reschedule AS fr ON fr.student_id = ac.student_id
 ORDER BY ac.missed_all_cancellations DESC, student;
 
 -- Q4 History of Abena Osei's Science session held on 19 February 2025
+-- Note: original booking and each reschedule in order, then the rate billed on the day it took place.
 WITH disputed_session AS (
     SELECT ts.tutoring_session_id,
            ts.scheduled_start,
@@ -177,6 +181,7 @@ JOIN student_rate AS r ON r.student_rate_id = ds.applied_student_rate_id
 ORDER BY step;
 
 -- Q5 Kojo Mensah's hourly rate on 10 February 2025
+-- Note: the rate in force is the latest effective_from on or before the date.
 WITH rate_period AS (
     SELECT st.full_name,
            r.effective_from,
