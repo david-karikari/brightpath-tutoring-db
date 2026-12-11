@@ -22,7 +22,7 @@ Start psql in the project folder, connected to `brightpath_tutoring`.
    - The file ends in `ROLLBACK`, so no test data is kept.
 3. **Test what is refused.** `\i sql/tests/validate_schema_rejections.sql`
    - It uses the migrated legacy data (`sql/seed.sql`, added in the seed-data branch), so run the seed first.
-   - Tests R01–R58. Each test is a `BEGIN … ROLLBACK` block. It passes when psql prints the error named on its `-- Expected error:` line. psql carries on to the next test, and nothing is saved.
+   - Tests R01–R59. Each test is a `BEGIN … ROLLBACK` block. It passes when psql prints the error named on its `-- Expected error:` line. psql carries on to the next test, and nothing is saved.
 
 All SQL files are plain statements: no `DO` blocks and no helper functions. The only functions are the schema's own: the trigger functions that enforce the rules, and `session_slot`, which the double-booking exclusion constraint uses to turn a start and duration into a time range.
 
@@ -169,7 +169,7 @@ Two transaction settings control the triggers:
 | Setting | Meaning |
 |---|---|
 | `brightpath.staff_user_id` | Required. The staff user making the change. Every change to an audited table is refused without it (§10: no anonymous changes). |
-| `brightpath.legacy_import = 'on'` | Optional. Lets old data be loaded on UNVERIFIED tutor–subject pairs (AMB-01). |
+| `brightpath.legacy_import = 'on'` | Optional. Lets old data be loaded on UNVERIFIED tutor–subject pairs (AMB-01). Honoured only when `brightpath.staff_user_id` is a staff user with role SYSTEM (the seed's `legacy.import`); for anyone else the setting has no effect. |
 
 Set them at the start of the transaction, for example:
 
@@ -222,7 +222,7 @@ The tests are in two plain SQL files. Both were run against `brightpath_tutoring
 | File | What it tests | Result |
 |---|---|---|
 | `validate_schema.sql` | 15 allowed actions and checks on structure, billing, reschedules and the audit log | **15 of 15** printed the expected value |
-| `validate_schema_rejections.sql` | 58 actions that must be refused, each with its expected error | **58 of 58** refused with the expected error |
+| `validate_schema_rejections.sql` | 59 actions that must be refused, each with its expected error | **59 of 59** refused with the expected error |
 
 The tests cover:
 
@@ -311,3 +311,14 @@ An existing database gets them from [`sql/upgrade_nonblank_names.sql`](../sql/up
 - `validate_schema_rejections.sql` R56–R58: an empty student name, a student name of spaces and a tab, and a tutor renamed to spaces are refused.
 - Checked 2026-12-11: no existing blank names in `brightpath_tutoring` or `brightpath_tutoring_test`. A fresh build and a revision 3 build upgraded with the script give identical schemas (`pg_dump -s`). 58 of 58 rejections fail with the expected error, and 40 of 40 seed checks pass.
 
+### Legacy-import exception limited to the SYSTEM user
+
+| Object | Change | Why |
+|---|---|---|
+| `tutoring_session_rules()` | The exception that allows a session on an UNVERIFIED tutor–subject pair now needs both `brightpath.legacy_import = 'on'` **and** a staff user with role SYSTEM | Before, any client could switch the setting on and skip the confirmed-only rule (DR-17). Loading old data is the only reason for the exception, and that is done by the seed's `legacy.import` user. |
+
+An existing database gets it from [`sql/upgrade_legacy_import_guard.sql`](../sql/upgrade_legacy_import_guard.sql), which replaces the function and changes no rows.
+
+**Tests:** A05 now books its legacy session as a SYSTEM test user. R59: the centre manager with the setting on is refused.
+
+**`validate_business_questions.sql`:** V6 and V7 now print PASS or FAIL, V6 uses a full join, and V8 checks the view's hours, cancellations, still-scheduled sessions and no-shows.

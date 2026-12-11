@@ -1,6 +1,6 @@
 # Bright Path Tutoring Centre — Business Question Results
 
-The queries are in [`sql/business_questions.sql`](../sql/business_questions.sql), labelled **Q1–Q5**. The verification checks **V1–V5** are in [`sql/tests/validate_business_questions.sql`](../sql/tests/validate_business_questions.sql). Every result below is copied from running these files against the production database.
+The queries are in [`sql/business_questions.sql`](../sql/business_questions.sql), labelled **Q1–Q5**. The verification checks **V1–V8** are in [`sql/tests/validate_business_questions.sql`](../sql/tests/validate_business_questions.sql). Every result below is copied from running these files against the production database.
 
 | Item | Value |
 |---|---|
@@ -164,7 +164,7 @@ Abena and Kojo each missed one session, below the threshold. Every other student
 
 **Assumption:** the 2025-02-01 start date of the GHS 60 rate is assumed (AMB-03). The GHS 60 amount itself comes from the logged change (`old_rate` 60 → `new_rate` 70).
 
-## Verification checks (V1–V7)
+## Verification checks (V1–V8)
 
 Run with `psql -h localhost -U postgres -d brightpath_tutoring -f sql/tests/validate_business_questions.sql`.
 
@@ -175,8 +175,9 @@ Run with `psql -h localhost -U postgres -d brightpath_tutoring -f sql/tests/vali
 | V3 | Held sessions with no participants / with no attended participant | 0 / 4. The 4 are the one-to-one no-shows, correctly left out of Q1. |
 | V4 | Attended participations with no billed rate / with a rate other than the one in force | 0 / 0 |
 | V5 | February revenue at the billed rate vs at the current rate | 2,100.00 vs 2,150.00, showing that the historical rate is used |
-| V6 | `monthly_tutor_summary` sessions delivered vs the Q1 rule, February | 0 tutors disagree |
-| V7 | `monthly_tutor_summary` February revenue vs Q2's total | 2,100.00 and 2,100.00; 4 tutor rows |
+| V6 | `monthly_tutor_summary` sessions delivered vs the Q1 rule, February (full join, so a missing tutor also fails) | 0 tutors disagree: **PASS** |
+| V7 | `monthly_tutor_summary` February revenue vs Q2's total, and one row per tutor | 2,100.00 and 2,100.00; 4 tutor rows: **PASS** |
+| V8 | `monthly_tutor_summary` February hours, cancellations, still-scheduled sessions and no-shows vs counts taken straight from the sessions | 32.00 h, 2, 0, 4 on both sides: **PASS** |
 
 **Also checked, outside the file:** a group session added and rolled back inside a transaction. It counted once in Q1, was billed per student in Q2, and was included on 28 February.
 

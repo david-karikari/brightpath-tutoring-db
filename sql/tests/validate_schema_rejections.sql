@@ -565,3 +565,15 @@ SET LOCAL search_path TO brightpath;
 SET LOCAL brightpath.staff_user_id = '2';
 UPDATE tutor SET full_name = '   ' WHERE full_name = 'Ms Owusu';
 ROLLBACK;
+
+-- Legacy import
+
+-- R59 A manager switching on the legacy-import exception to book an UNVERIFIED qualification
+-- Expected error: is not confirmed for subject
+BEGIN;
+SET LOCAL search_path TO brightpath;
+SET LOCAL brightpath.staff_user_id = '2';
+SET LOCAL brightpath.legacy_import = 'on';
+INSERT INTO tutoring_session (tutor_id, subject_id, scheduled_start, duration_minutes)
+VALUES (1, 1, '2030-05-02 09:00+00', 60);
+ROLLBACK;

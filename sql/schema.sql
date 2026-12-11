@@ -207,7 +207,10 @@ BEGIN
        AND EXISTS (SELECT 1 FROM tutor_subject
                    WHERE tutor_id = NEW.tutor_id AND subject_id = NEW.subject_id
                      AND qualification_status = 'UNVERIFIED')
-       AND coalesce(current_setting('brightpath.legacy_import', true), '') <> 'on' THEN
+       AND NOT (coalesce(current_setting('brightpath.legacy_import', true), '') = 'on'
+                AND EXISTS (SELECT 1 FROM staff_user
+                            WHERE staff_user_id::text = current_setting('brightpath.staff_user_id', true)
+                              AND role = 'SYSTEM')) THEN
         RAISE EXCEPTION 'tutor % is not confirmed for subject %', NEW.tutor_id, NEW.subject_id;
     END IF;
 
