@@ -42,7 +42,18 @@ abstract class DatabaseTestSupport {
         }
     }
 
+    /**
+     * Adds a staff user, recorded in the audit log under the test's staff user. The test's own
+     * staff user is the first one, so it is recorded as making its own entry, as the seed does.
+     */
     long insertStaffUser(String role) throws SQLException {
+        if (staffUserId == 0) {
+            staffUserId = queryLong("SELECT nextval(pg_get_serial_sequence('brightpath.staff_user', 'staff_user_id'))");
+            return insertReturningId("""
+                    INSERT INTO brightpath.staff_user (staff_user_id, username, full_name, role)
+                    VALUES (?, ?, ?, ?)
+                    RETURNING staff_user_id""", staffUserId, "test." + UUID.randomUUID(), "Test Staff", role);
+        }
         return insertReturningId("""
                 INSERT INTO brightpath.staff_user (username, full_name, role)
                 VALUES (?, ?, ?)

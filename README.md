@@ -57,6 +57,10 @@ psql -h localhost -U postgres -d brightpath_tutoring -f sql/tests/validate_seed.
 ```
 
 ```powershell
+psql -h localhost -U postgres -d brightpath_tutoring -v ON_ERROR_STOP=1 -f sql/tests/validate_schema.sql
+```
+
+```powershell
 psql -h localhost -U postgres -d brightpath_tutoring -f sql/tests/validate_schema_rejections.sql
 ```
 
@@ -69,11 +73,12 @@ psql -h localhost -U postgres -d brightpath_tutoring -f sql/tests/validate_busin
 ```
 
 What to expect:
+- **`validate_schema.sql`:** ends with `18 of 18 checks passed`. A result that differs from its expected value stops the file with an error naming the test (constraint `result_matches_expected`).
 - **`validate_seed.sql`:** every row should say PASS.
   - Run it straight after the seed. Check 36 expects every audit entry to come from the import.
-  - Each run of the Java demo adds six permanent audit entries, and the audit log cannot be edited. Check 36 then reports FAIL.
+  - Each run of the Java demo adds twelve permanent audit entries, and the audit log cannot be edited. Check 36 then reports FAIL.
   - Check 40 expects every progress note to have an audit entry. On a database built before the notes audit and then upgraded with `sql/upgrade_reporting_and_audit.sql`, it reports FAIL for the 20 notes loaded earlier.
-- **`validate_schema_rejections.sql`:** every one of its 59 invalid changes should end in the error named in the file.
+- **`validate_schema_rejections.sql`:** every one of its 62 invalid changes should end in the error named in the file.
 - **`business_questions.sql`:** prints the answers recorded in `docs/BUSINESS_QUESTIONS_RESULTS.md`.
 - **`validate_business_questions.sql`:** checks V1–V8 on the data behind the answers; each check states its expected result, and V6–V8 print PASS or FAIL.
 
@@ -81,9 +86,11 @@ What to expect:
 - [`sql/performance_indexes.sql`](sql/performance_indexes.sql) if it was built before the performance work;
 - [`sql/upgrade_reporting_and_audit.sql`](sql/upgrade_reporting_and_audit.sql) if it was built before the `monthly_tutor_summary` view existed. It adds the view, the `legacy_exclusion` table and the progress-note audit. It is safe to run more than once;
 - [`sql/upgrade_nonblank_names.sql`](sql/upgrade_nonblank_names.sql) if it was built before blank student and tutor names were refused. It first lists any blank names (expected: none) and changes no rows; if one exists, the constraint is not added and the name must be corrected first. It is safe to run more than once;
-- [`sql/upgrade_legacy_import_guard.sql`](sql/upgrade_legacy_import_guard.sql) if it was built before the legacy-import exception was limited to the SYSTEM import user. It replaces one trigger function, changes no rows, and is safe to run more than once.
+- [`sql/upgrade_legacy_import_guard.sql`](sql/upgrade_legacy_import_guard.sql) if it was built before the legacy-import exception was limited to the SYSTEM import user. It replaces one trigger function, changes no rows, and is safe to run more than once;
+- [`sql/upgrade_student_no_overlap.sql`](sql/upgrade_student_no_overlap.sql) if it was built before a student's overlapping bookings were refused. It first lists any student booked into two overlapping active sessions (expected: none), then adds the check. It changes no rows and is safe to run more than once;
+- [`sql/upgrade_audit_reference_tables.sql`](sql/upgrade_audit_reference_tables.sql) if it was built before `tutor`, `subject` and `staff_user` were audited. It adds three audit triggers, changes no rows, and is safe to run more than once.
 
-**Monthly report:** `SELECT * FROM brightpath.monthly_tutor_summary ORDER BY month, revenue_ghs DESC;` gives sessions, hours, attendance and revenue per tutor per month.
+**Monthly report:** `SELECT * FROM brightpath.monthly_tutor_summary ORDER BY month, revenue_ghs DESC;` gives sessions, hours, attendance and revenue per tutor per month. The Java demo prints February 2025 through `MonthlyTutorSummaryDao`.
 
 ## Running the Java demo and tests
 

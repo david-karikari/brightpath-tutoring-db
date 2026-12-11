@@ -113,7 +113,7 @@ Abena and Kojo each missed one session, below the threshold. Every other student
 
 ## Q4 — A session's full history, for a disputed bill
 
-**Query:** `Q4` in `sql/business_questions.sql`. **Inputs:** the student, subject and local date are set once, in the `inputs` block at the top of the query (`'Abena Osei'`, `'Science'`, `DATE '2025-02-19'`). Change them there to look up another session. The values are plain SQL literals typed by whoever runs the query, so it works the same in psql and pgAdmin; an application would bind them as parameters instead (as the DAOs do).
+**Query:** `Q4` in `sql/business_questions.sql`. **Inputs:** the student, subject and local date are set once, in the `inputs` block at the top of the query (`'Abena Osei'`, `'Science'`, `DATE '2025-02-19'`). Change them there to look up another session. The name must match exactly one student: if two students share it, the query stops with "more than one row returned by a subquery" instead of mixing their records (checked with a second Abena Osei in a rolled-back transaction). The values are plain SQL literals typed by whoever runs the query, so it works the same in psql and pgAdmin; an application would bind them as parameters instead (as the DAOs do).
 
 | step | event | moved_from | slot | duration_minutes | requested_by | reason | recorded_by | rate_in_force_ghs | rate_effective_from | session_status | billed_rate_ghs | charge_ghs |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -148,7 +148,7 @@ Abena and Kojo each missed one session, below the threshold. Every other student
 
 ## Q5 — What was a student's rate on a given date?
 
-**Query:** `Q5` in `sql/business_questions.sql`. **Inputs:** the student and date, in the `inputs` block at the top (`'Kojo Mensah'`, `DATE '2025-02-10'`). Checked with other inputs: Kojo on 2025-02-15 gives GHS 70; Abena on 2025-02-14 gives GHS 50; an unknown name gives no rows.
+**Query:** `Q5` in `sql/business_questions.sql`. **Inputs:** the student and date, in the `inputs` block at the top (`'Kojo Mensah'`, `DATE '2025-02-10'`). Checked with other inputs: Kojo on 2025-02-15 gives GHS 70; Abena on 2025-02-14 gives GHS 50; an unknown name gives no rows; a name shared by two students stops the query with "more than one row returned by a subquery" (checked with a second Kojo Mensah in a rolled-back transaction).
 
 | student | on_date | hourly_rate_ghs | in_force_from | change_reason | next_change_from | next_rate_ghs |
 |---|---|---|---|---|---|---|

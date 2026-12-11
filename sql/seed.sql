@@ -82,11 +82,12 @@ WHERE c.step > 1
   AND c.head_id NOT IN (SELECT session_id FROM seed_excluded);
 
 -- 1. Staff users
+-- The import user records its own creation: the first staff user has no one else to act as.
+SET LOCAL brightpath.staff_user_id = '1';
 INSERT INTO staff_user (staff_user_id, username, full_name, role) VALUES
     (1, 'legacy.import',  'Legacy data import', 'SYSTEM'),
     (2, 'centre.manager', 'Centre manager',     'MANAGER');
 
-SET LOCAL brightpath.staff_user_id = '1';
 SET LOCAL brightpath.legacy_import = 'on';
 
 -- 2. Tutors and subjects
@@ -169,6 +170,7 @@ JOIN tutor t   ON t.full_name = ss.tutor
 JOIN subject s ON s.subject_name = ss.subject;
 
 -- 7. Reschedules
+-- One statement per step: each move must start where the previous one left the session.
 INSERT INTO session_reschedule (tutoring_session_id, sequence_no, previous_start, previous_duration_minutes,
                                 new_start, new_duration_minutes, requested_by_party, rescheduled_by)
 SELECT tutoring_session_id, sequence_no, previous_start, previous_duration, new_start, new_duration, 'UNKNOWN', 1
@@ -180,6 +182,16 @@ INSERT INTO session_reschedule (tutoring_session_id, sequence_no, previous_start
 SELECT tutoring_session_id, sequence_no, previous_start, previous_duration, new_start, new_duration, 'UNKNOWN', 1
 FROM seed_move
 WHERE sequence_no = 2;
+
+-- Stop the seed if the export has a longer chain than the steps above load.
+CREATE TEMP TABLE seed_reschedule_guard (
+    moves_not_loaded integer CONSTRAINT every_reschedule_loaded CHECK (moves_not_loaded = 0)
+) ON COMMIT DROP;
+INSERT INTO seed_reschedule_guard
+SELECT count(*)
+FROM seed_move AS m
+WHERE NOT EXISTS (SELECT 1 FROM session_reschedule AS r
+                  WHERE r.tutoring_session_id = m.tutoring_session_id AND r.sequence_no = m.sequence_no);
 
 UPDATE tutoring_session ts
 SET status             = CASE WHEN ss.final_status = 'CANCELLED' THEN 'CANCELLED' ELSE 'HELD' END,

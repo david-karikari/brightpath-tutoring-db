@@ -577,3 +577,48 @@ SET LOCAL brightpath.legacy_import = 'on';
 INSERT INTO tutoring_session (tutor_id, subject_id, scheduled_start, duration_minutes)
 VALUES (1, 1, '2030-05-02 09:00+00', 60);
 ROLLBACK;
+
+-- Student double-booking
+
+-- R60 A student booked with a second tutor at an overlapping time
+-- Expected error: is already booked into session
+BEGIN;
+SET LOCAL search_path TO brightpath;
+SET LOCAL brightpath.staff_user_id = '2';
+INSERT INTO tutoring_session (tutoring_session_id, tutor_id, subject_id, scheduled_start, duration_minutes)
+VALUES (900040, 4, 2, '2030-06-03 10:00+00', 60),
+       (900041, 3, 2, '2030-06-03 10:30+00', 60);
+INSERT INTO session_participant (tutoring_session_id, student_id) VALUES (900040, 1);
+INSERT INTO session_participant (tutoring_session_id, student_id) VALUES (900041, 1);
+ROLLBACK;
+
+-- R61 Rescheduling a session onto a time when its student is busy with another tutor
+-- Expected error: is already booked into session
+BEGIN;
+SET LOCAL search_path TO brightpath;
+SET LOCAL brightpath.staff_user_id = '2';
+INSERT INTO tutoring_session (tutoring_session_id, tutor_id, subject_id, scheduled_start, duration_minutes)
+VALUES (900040, 4, 2, '2030-06-03 10:00+00', 60),
+       (900041, 3, 2, '2030-06-03 12:00+00', 60);
+INSERT INTO session_participant (tutoring_session_id, student_id) VALUES (900040, 1), (900041, 1);
+INSERT INTO session_reschedule (tutoring_session_id, previous_start, previous_duration_minutes,
+                                new_start, new_duration_minutes, requested_by_party, rescheduled_by)
+VALUES (900041, '2030-06-03 12:00+00', 60, '2030-06-03 10:30+00', 60, 'CENTRE', 2);
+ROLLBACK;
+
+-- R62 Bringing back a cancelled session whose student has since been booked at that time
+-- Expected error: is already booked into session
+BEGIN;
+SET LOCAL search_path TO brightpath;
+SET LOCAL brightpath.staff_user_id = '2';
+INSERT INTO tutoring_session (tutoring_session_id, tutor_id, subject_id, scheduled_start, duration_minutes)
+VALUES (900041, 3, 2, '2030-06-03 10:00+00', 60);
+INSERT INTO session_participant (tutoring_session_id, student_id) VALUES (900041, 1);
+UPDATE tutoring_session SET status = 'CANCELLED', cancelled_by = 2, cancelled_at = now(), cancellation_party = 'CENTRE'
+WHERE tutoring_session_id = 900041;
+INSERT INTO tutoring_session (tutoring_session_id, tutor_id, subject_id, scheduled_start, duration_minutes)
+VALUES (900040, 4, 2, '2030-06-03 10:00+00', 60);
+INSERT INTO session_participant (tutoring_session_id, student_id) VALUES (900040, 1);
+UPDATE tutoring_session SET status = 'SCHEDULED', cancelled_by = NULL, cancelled_at = NULL, cancellation_party = NULL
+WHERE tutoring_session_id = 900041;
+ROLLBACK;

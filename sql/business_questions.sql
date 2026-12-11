@@ -127,6 +127,7 @@ ORDER BY student, slot;
 -- Q4 History of a disputed session: Abena Osei's Science session held on 19 February 2025
 -- Note: original booking and each reschedule, with the rate in force on each date, then the rate billed on the day it took place.
 -- Inputs: change the values in the inputs block to look up another student, subject or date.
+-- A name shared by two students stops the query with "more than one row returned by a subquery".
 WITH inputs AS (
     SELECT 'Abena Osei'::text   AS student_name,
            'Science'::text      AS subject_name,
@@ -141,8 +142,8 @@ disputed_session AS (
            sp.attendance_status,
            sp.applied_hourly_rate_ghs
     FROM inputs AS i
-    JOIN student AS st              ON st.full_name = i.student_name
-    JOIN session_participant AS sp  ON sp.student_id = st.student_id
+    JOIN session_participant AS sp  ON sp.student_id = (SELECT st.student_id FROM student AS st
+                                                         WHERE st.full_name = i.student_name)
     JOIN tutoring_session AS ts     ON ts.tutoring_session_id = sp.tutoring_session_id
     JOIN subject AS su              ON su.subject_id = ts.subject_id
     WHERE su.subject_name = i.subject_name
@@ -224,6 +225,7 @@ ORDER BY h.step;
 -- Q5 A student's hourly rate on a given date: Kojo Mensah on 10 February 2025
 -- Note: the rate in force is the latest effective_from on or before the date.
 -- Inputs: change the values in the inputs block to look up another student or date.
+-- A name shared by two students stops the query with "more than one row returned by a subquery".
 WITH inputs AS (
     SELECT 'Kojo Mensah'::text  AS student_name,
            DATE '2025-02-10'    AS on_date
@@ -236,7 +238,8 @@ rate_period AS (
            lead(r.effective_from)  OVER (PARTITION BY r.student_id ORDER BY r.effective_from) AS next_change_from,
            lead(r.hourly_rate_ghs) OVER (PARTITION BY r.student_id ORDER BY r.effective_from) AS next_rate_ghs
     FROM inputs AS i
-    JOIN student AS st      ON st.full_name = i.student_name
+    JOIN student AS st      ON st.student_id = (SELECT s.student_id FROM student AS s
+                                                 WHERE s.full_name = i.student_name)
     JOIN student_rate AS r  ON r.student_id = st.student_id
 )
 SELECT rp.full_name          AS student,

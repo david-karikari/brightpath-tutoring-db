@@ -13,11 +13,11 @@ BEGIN;
 SET LOCAL search_path TO brightpath;
 SELECT setseed(0.42);
 
+SET LOCAL brightpath.staff_user_id = '1';
 INSERT INTO staff_user (staff_user_id, username, full_name, role)
 VALUES (1, 'synthetic.loader', 'Synthetic data loader', 'SYSTEM'),
        (2, 'synthetic.manager', 'Synthetic manager', 'MANAGER');
 SELECT setval(pg_get_serial_sequence('brightpath.staff_user', 'staff_user_id'), 2);
-SET LOCAL brightpath.staff_user_id = '1';
 
 -- 12 subjects, 40 tutors, 4,000 students
 INSERT INTO subject (subject_name)

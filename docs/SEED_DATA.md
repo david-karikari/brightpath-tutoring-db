@@ -89,12 +89,12 @@ Each step relies only on steps before it, so every foreign key points at a row t
 | 4 | `student` (ids 1–7 in order of first session), `guardian` (ids 1–7), `student_guardian` | 7 + 7 + 7 |
 | 5 | `student_rate`: 7 opening rates and 2 logged changes | 9 |
 | 6 | `tutoring_session` | 38 |
-| 7 | `session_reschedule`: one statement for every first move, then one for every second move; then rescheduled sessions get their outcome | 2 |
+| 7 | `session_reschedule`: one statement for every first move, then one for every second move (each move must start where the previous one left the session, and the session only moves at the end of a statement). A guard (`every_reschedule_loaded`) then stops the seed if the export ever has a longer chain than that, instead of dropping a move. Then rescheduled sessions get their outcome | 2 |
 | 8 | `session_participant`; the database records the billed rate for attended students | 38 |
 | 9 | `progress_note` | 20 |
 | 10 | Id counters moved past the migrated ids, so new rows get new ids | — |
 
-The audit triggers record every change, attributed to `legacy.import`. That gives 145 audit entries: one per inserted row, plus 3 session updates (two reschedule moves and one final outcome). Before revision 3 it was 124: progress notes (20) and the `legacy_exclusion` row (1) were not yet audited.
+The audit triggers record every change, attributed to `legacy.import`. That gives 155 audit entries: one per inserted row, plus 3 session updates (two reschedule moves and one final outcome). Before revision 5 it was 145, because the 2 staff users, 4 tutors and 4 subjects were not audited; before revision 3 it was 124: progress notes (20) and the `legacy_exclusion` row (1) were not yet audited.
 
 ### Production ids
 

@@ -954,6 +954,7 @@ The audit log could, in principle, reconstruct everything. Reschedules are model
 | 2 | `UNIQUE (student_id, effective_from)` shown as **UK1** in text and diagram. | Finding 6 (already modelled; clarified). |
 | 3 | Section 17 added: corrections after implementation, the approval terms, `legacy_exclusion`, the progress-note audit and the `monthly_tutor_summary` view. | Rubric assessment: the draft must agree with the schema. |
 | 4 | Conceptual ERD: TUTOR_QUALIFICATION drawn as an associative entity (§17.2 row 10). Blank student and tutor names refused (§17.5). Status transitions and the legacy-import exception corrected (§17.2 rows 13–14). | Rubric assessment and reassessment. |
+| 5 | Student double-booking refused (AMB-21 revised); `tutor`, `subject` and `staff_user` audited; `legacy_exclusion` drawn in the logical ERD (§17.2 rows 4 and 15, §17.4, §17.6). | Closing the open risks in §11 and §15. |
 
 ---
 
@@ -975,7 +976,7 @@ So "the approved model" (for example in the existing-system assessment) means th
 | 1 | §6.3 lists `tutor` → `tutoring_session` and `subject` → `tutoring_session` Restrict rules | There are no direct foreign keys. A session refers to its qualification through the composite FK (`tutor_id`, `subject_id`) → `tutor_subject`, with ON DELETE RESTRICT, so tutor and subject are protected through that pair. The logical ERD already shows it this way. |
 | 2 | §9.1: other rate rows "are not deleted while sessions fall in their period", implying unused rates may be deleted | **No rate row is ever deleted** (`student_rate_no_delete`, test R18). A mistyped rate is corrected in place, and the audit log keeps the before and after. |
 | 3 | §6.4: "two deliberate points" | There are three (reschedule from-slot, billed rate, `max_participants`). The full functional-dependency argument, 1NF → BCNF, is in [DESIGN_RATIONALE §3](docs/DESIGN_RATIONALE.md). |
-| 4 | §10 and AMB-13: audit mechanism "deferred to physical design" | **Database triggers** (`audit_row_change`) on `student`, `guardian`, `student_guardian`, `tutor_subject`, `student_rate`, `tutoring_session`, `session_participant`, `session_reschedule`, `progress_note` and `legacy_exclusion`. A change without `brightpath.staff_user_id` is refused. `audit_log` refuses UPDATE, DELETE and TRUNCATE. Not audited: `tutor`, `subject`, `staff_user`. |
+| 4 | §10 and AMB-13: audit mechanism "deferred to physical design" | **Database triggers** (`audit_row_change`) on `student`, `guardian`, `student_guardian`, `tutor_subject`, `student_rate`, `tutoring_session`, `session_participant`, `session_reschedule`, `progress_note` and `legacy_exclusion`, and from revision 5 `tutor`, `subject` and `staff_user` (§17.6): every table except `audit_log` itself. A change without `brightpath.staff_user_id` is refused. `audit_log` refuses UPDATE, DELETE and TRUNCATE. |
 | 5 | AMB-10: notes need "the same … audit as everything else" | True from revision 3: `progress_note_audit` was added. Notes may be corrected; every change is recorded. |
 | 6 | §13 TBDs | DR-07: CHECK constraints. DR-09: capacity trigger under a row lock. DR-13 and HR-08: the triggers in row 4. HR-03/04 chain consistency: `session_reschedule_rules` and `session_reschedule_apply`. FR rows, DAO entities: `student` and `tutor`. |
 | 7 | §14.2 item 14: DAO entities "to be confirmed" | `student` and `tutor`, implemented in `src/main/java`. |
@@ -986,6 +987,7 @@ So "the approved model" (for example in the existing-system assessment) means th
 | 12 | AMB-02: session 40 "rejected and documented" | The source row is kept unchanged in a new table, `legacy_exclusion` (source file, key, the raw row as JSON, reason, who and when), so the manager can decide on it from the database. |
 | 13 | §4.1 (SessionStatusHistory rejected): status has "only two possible transitions" | More are allowed: a CANCELLED session can be brought back to SCHEDULED if its slot is still free (DDL_DESIGN U3), and a HELD session can be changed back while no attendance is recorded, to correct a mistake. Bringing a session back must clear its cancellation details (`tutoring_session_cancellation_check`), so who cancelled it and why survive only in the audit log, which records every status change. That still covers what a status-history table would hold, so the entity stays rejected. |
 | 14 | §6.7 and DR-17: only CONFIRMED qualifications can be booked | True, with one exception for loading old data (AMB-01): a change made with `brightpath.legacy_import = 'on'` may use an UNVERIFIED pair. From revision 4 the exception applies only when the staff user making the change has role SYSTEM (the seed's `legacy.import` user). Any other user is refused even with the setting on (test R59). Existing databases get this from `sql/upgrade_legacy_import_guard.sql`. |
+| 15 | AMB-21 and §11: a student may be booked into two overlapping sessions; "not enforced in the database" | Enforced from revision 5 (§17.6). A student cannot be in two active sessions whose slots overlap, whichever tutor teaches them. |
 
 ### 17.3 Status of §14.2
 
@@ -1002,9 +1004,15 @@ So "the approved model" (for example in the existing-system assessment) means th
 
 ### 17.4 Added in revision 3
 
-- **`legacy_exclusion`** (row 12 above): an entity outside the business model, holding source rows the migration did not load. Audited. **It is deliberately not drawn in the ERDs:** it is a record of the migration, not business data, its only link is `excluded_by` → `staff_user`, and no business question uses it. It is listed in [DDL_DESIGN §14](docs/DDL_DESIGN.md).
+- **`legacy_exclusion`** (row 12 above): an entity outside the business model, holding source rows the migration did not load. Audited. From revision 5 it is drawn in the logical ERD (§7) with its one link, `staff_user` *excludes* `legacy_exclusion` (`excluded_by`), and the unique pair (`source_file`, `source_key`) marked **UK1**. It stays out of the conceptual ERD: it records the migration, not a business concept, and no business question uses it. It is listed in [DDL_DESIGN §14](docs/DDL_DESIGN.md).
 - **`monthly_tutor_summary`** view: one row per tutor per month with sessions and hours delivered, attendance, cancellations, unrecorded sessions and revenue, using the Q1 and Q2 rules. It is the improvement beyond the brief ([DESIGN_RATIONALE §6](docs/DESIGN_RATIONALE.md)).
 
 ### 17.5 Added in revision 4
 
 - **Names may not be blank.** `student.full_name` and `tutor.full_name` were NOT NULL only, so an empty or whitespace-only name could be stored. Both now have a CHECK (`student_full_name_not_blank`, `tutor_full_name_not_blank`) that refuses a name made only of spaces, tabs or line breaks. Existing databases get it from `sql/upgrade_nonblank_names.sql`, which changes no rows.
+
+### 17.6 Added in revision 5
+
+- **A student cannot be double-booked (AMB-21 revised).** The draft left this to the application, because a participation row does not hold the session's time. With group sessions a student could be booked into two overlapping sessions with different tutors. Triggers now refuse it: on booking or re-activating a participant (`session_participant_no_overlap`), and on moving, restoring or re-timing a session (`tutoring_session_no_student_overlap`). Both call `student_no_overlap`, which compares the same half-open slots as the tutor rule (§6.8), ignores withdrawn participants and cancelled sessions, and locks the student row so two simultaneous bookings for one student cannot both pass. Existing databases get it from `sql/upgrade_student_no_overlap.sql`; production had no student overlaps, so no row changed. Tests A17 and R60–R62.
+- **Every table is audited.** `tutor`, `subject` and `staff_user` now have the standard audit trigger, so a renamed tutor, a deactivated subject or a new staff user is recorded with who and when. The first staff user records its own creation. Existing databases get it from `sql/upgrade_audit_reference_tables.sql`. Test A18.
+- **`legacy_exclusion` is drawn in the logical ERD** (§17.4).

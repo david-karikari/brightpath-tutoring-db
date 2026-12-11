@@ -47,11 +47,11 @@ The three exports (`data/*.csv`) showed four problems. The [existing-system asse
    - The one index added after measurement, `student_full_name_idx`, and the alternatives rejected are justified with `EXPLAIN ANALYZE` evidence ([PERFORMANCE_ANALYSIS.md](PERFORMANCE_ANALYSIS.md)).
 
 8. **History is complete and permanent, whoever changes the data.** The brief implies that the centre must know who changed rates, sessions and notes, and when. The database guarantees it:
-   - **Audit:** row-level triggers on ten tables write an `audit_log` entry for every insert, update and delete, with before and after snapshots, the acting staff user and the time. No program, including psql, can skip it.
+   - **Audit:** row-level triggers on every table except `audit_log` itself (thirteen) write an `audit_log` entry for every insert, update and delete, with before and after snapshots, the acting staff user and the time. No program, including psql, can skip it.
    - **No anonymous changes:** the triggers refuse a change unless `brightpath.staff_user_id` names a staff user. The Java layer sets it in every write transaction.
    - **History cannot be rewritten:** `audit_log` refuses UPDATE, DELETE and TRUNCATE; `session_reschedule` is insert-only; rates are never deleted; sessions are cancelled, never deleted; a session's time changes only through a reschedule row.
-   - **Evidence:** rejection tests R17, R18, R25, R27, R40–R43 and R52–R55 in `sql/tests/validate_schema_rejections.sql`.
-   - **Limits** ([DDL_DESIGN §11](DDL_DESIGN.md)): a PostgreSQL superuser can disable triggers, and `tutor`, `subject` and `staff_user` are not audited.
+   - **Evidence:** rejection tests R17, R18, R25, R27, R40–R43 and R52–R55 in `sql/tests/validate_schema_rejections.sql`; A18 in `sql/tests/validate_schema.sql` for tutor, subject and staff user changes.
+   - **Limits** ([DDL_DESIGN §11](DDL_DESIGN.md)): a PostgreSQL superuser can disable triggers.
 
 ## 3. Normalisation
 
@@ -143,7 +143,7 @@ From the export (DQ-09) and the business:
 | Cancel and deactivate, never delete | No lost history | Lists need `is_active` / status filters |
 | Session 40 excluded, kept in `legacy_exclusion` | No double booking in the live data | Q1 and Q2 differ from the raw export (Adjei 13 not 14, Maths 340 not 410) until the manager decides |
 | Accra local dates for business rules | "February" and "rate on a date" match the centre's calendar | Reports must convert, not use UTC dates |
-| A student can be in two sessions at once (AMB-21) | Simpler; not in the brief | Student double-booking is not prevented |
+| A student cannot be in two overlapping sessions (AMB-21, revision 5) | Group sessions cannot give a student an impossible timetable, whichever tutors are involved | A trigger check rather than a declarative constraint, because a participation row does not hold the session's time; it locks the student row to stay safe under concurrency ([DDL_DESIGN §16](DDL_DESIGN.md)) |
 
 ## 6. Improvement beyond the brief
 
@@ -173,6 +173,7 @@ From the export (DQ-09) and the business:
 - **V6** in `sql/tests/validate_business_questions.sql`: 0 tutors where the view disagrees with Q1's rule.
 - **V7:** the view's February revenue, 2,100.00, equals Q2's total, with one row per tutor (4).
 - **V8:** the view's February hours (32.00), cancellations (2), still-scheduled sessions (0) and no-shows (4) equal the same counts taken straight from the sessions.
+- **Used from Java:** `MonthlyTutorSummaryDao` reads the view through JDBC, and the demo prints February 2025 with the figures above. `MonthlyTutorSummaryDaoIT` checks it against its own sessions on the test database ([JDBC_IMPLEMENTATION.md](JDBC_IMPLEMENTATION.md)).
 - V6–V8 each print PASS or FAIL. V6 uses a full join, so a tutor missing from the view, or a row with no tutor, also fails.
 
 **Limits:**

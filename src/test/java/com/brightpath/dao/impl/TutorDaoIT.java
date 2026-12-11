@@ -1,6 +1,7 @@
 package com.brightpath.dao.impl;
 
 import com.brightpath.dao.DataAccessException;
+import com.brightpath.dao.DataRuleViolationException;
 import com.brightpath.dao.RecordInUseException;
 import com.brightpath.model.Tutor;
 import org.junit.jupiter.api.BeforeEach;
@@ -53,6 +54,19 @@ class TutorDaoIT extends DatabaseTestSupport {
         }
 
         @Test
+        void recordsTheInsertInTheAuditLogUnderTheConfiguredStaffUser() throws SQLException {
+            Tutor created = tutors.create(new Tutor("Mr Ofori"));
+
+            assertEquals(1, queryLong("""
+                    SELECT count(*)
+                    FROM brightpath.audit_log
+                    WHERE entity_name = 'tutor'
+                      AND entity_key::jsonb = jsonb_build_object('tutor_id', ?::bigint)
+                      AND action = 'INSERT'
+                      AND changed_by = ?""", created.getId(), staffUserId));
+        }
+
+        @Test
         void insertsATutorLinkedToAStaffUser() throws SQLException {
             long tutorLogin = insertStaffUser("TUTOR");
 
@@ -78,6 +92,8 @@ class TutorDaoIT extends DatabaseTestSupport {
                     () -> tutors.create(new Tutor(null, "Mr Ofori", UNKNOWN_ID, true)));
 
             assertEquals("23503", sqlState(thrown), "foreign_key_violation expected");
+            assertEquals("tutor_staff_user_id_fkey",
+                    assertInstanceOf(DataRuleViolationException.class, thrown).getConstraintName());
             assertEquals(before, countTutors());
         }
 
@@ -91,6 +107,8 @@ class TutorDaoIT extends DatabaseTestSupport {
                     () -> tutors.create(new Tutor(null, "Ms Addo", tutorLogin, true)));
 
             assertEquals("23505", sqlState(thrown), "unique_violation on tutor.staff_user_id expected");
+            assertEquals("tutor_staff_user_id_key",
+                    assertInstanceOf(DataRuleViolationException.class, thrown).getConstraintName());
             assertEquals(before, countTutors());
         }
     }
@@ -181,6 +199,7 @@ class TutorDaoIT extends DatabaseTestSupport {
                     () -> tutors.update(new Tutor(id, "Mr Ofori-Atta", takenLogin, false)));
 
             assertEquals("23505", sqlState(thrown));
+            assertInstanceOf(DataRuleViolationException.class, thrown);
             assertEquals(new Tutor(id, "Mr Ofori", null, true), tutors.findById(id).orElseThrow());
         }
     }

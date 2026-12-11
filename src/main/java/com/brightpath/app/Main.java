@@ -4,11 +4,14 @@ import com.brightpath.config.ConnectionProvider;
 import com.brightpath.config.DatabaseConfig;
 import com.brightpath.config.DatabaseConnection;
 import com.brightpath.dao.DataAccessException;
+import com.brightpath.dao.MonthlyTutorSummaryDao;
 import com.brightpath.dao.RecordInUseException;
 import com.brightpath.dao.StudentDao;
 import com.brightpath.dao.TutorDao;
+import com.brightpath.dao.impl.MonthlyTutorSummaryDaoImpl;
 import com.brightpath.dao.impl.StudentDaoImpl;
 import com.brightpath.dao.impl.TutorDaoImpl;
+import com.brightpath.model.MonthlyTutorSummary;
 import com.brightpath.model.Student;
 import com.brightpath.model.Tutor;
 
@@ -18,7 +21,9 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDateTime;
+import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.function.BooleanSupplier;
 
 /**
@@ -28,10 +33,15 @@ import java.util.function.BooleanSupplier;
  * never reads by, changes or deletes a seeded id. To show a refused delete it gives its own demo
  * tutor a history (an UNVERIFIED link to a demo subject), shows the refusal, then removes the
  * link, the subject and the tutor. Every run therefore leaves no business rows behind and can be
- * repeated. It does leave permanent {@code audit_log} entries (four for the demo student, two for
- * the demo link), because the audit log can never be changed.
+ * repeated. It does leave twelve permanent {@code audit_log} entries (four each for the demo student
+ * and tutor, two each for the demo subject and link), because the audit log can never be changed.
+ *
+ * <p>It ends by printing the monthly management report for February 2025, read from the view
+ * {@code monthly_tutor_summary}.
  */
 public final class Main {
+
+    private static final YearMonth REPORT_MONTH = YearMonth.of(2025, 2);
 
     private static final String RUN = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
 
@@ -46,6 +56,7 @@ public final class Main {
             printConnection(database);
             showStudentCrud(new StudentDaoImpl(database, config.staffUserId()));
             showTutorCrud(new TutorDaoImpl(database, config.staffUserId()), new DemoHistory(database, config.staffUserId()));
+            showMonthlyReport(new MonthlyTutorSummaryDaoImpl(database), REPORT_MONTH);
             System.out.println();
             System.out.println("Finished.");
         } catch (DataAccessException e) {
@@ -130,6 +141,22 @@ public final class Main {
                 removeIfLeft(() -> true, () -> history.removeDemoSubject(demo.getId(), leftSubject));
             }
             removeIfLeft(() -> tutors.findById(demo.getId()).isPresent(), () -> tutors.delete(demo.getId()));
+        }
+    }
+
+    private static void showMonthlyReport(MonthlyTutorSummaryDao report, YearMonth month) {
+        heading("Monthly tutor summary, " + month);
+        List<MonthlyTutorSummary> rows = report.findByMonth(month);
+        if (rows.isEmpty()) {
+            System.out.println("No sessions in " + month + ".");
+            return;
+        }
+        System.out.printf("%-12s %9s %7s %9s %9s %9s %10s %12s%n",
+                "Tutor", "Delivered", "Hours", "Attended", "No-shows", "Cancelled", "Unrecorded", "Revenue GHS");
+        for (MonthlyTutorSummary row : rows) {
+            System.out.printf("%-12s %9d %7.2f %9d %9d %9d %10d %12.2f%n",
+                    row.tutor(), row.sessionsDelivered(), row.hoursDelivered(), row.studentsAttended(),
+                    row.studentNoShows(), row.sessionsCancelled(), row.sessionsStillScheduled(), row.revenueGhs());
         }
     }
 

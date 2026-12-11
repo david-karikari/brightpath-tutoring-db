@@ -2,6 +2,7 @@ package com.brightpath.dao.impl;
 
 import com.brightpath.config.ConnectionProvider;
 import com.brightpath.dao.DataAccessException;
+import com.brightpath.dao.DataRuleViolationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -19,6 +20,7 @@ import java.sql.SQLException;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -166,5 +168,46 @@ class JdbcSupportTest {
                 "SERROR\0C23503\0Mviolates foreign key constraint\0n" + constraint + "\0"));
 
         assertEquals(expected, JdbcSupport.isStillReferenced(failure));
+    }
+
+    @ParameterizedTest(name = "SQLSTATE {0} -> breaks a data rule: {1}")
+    @CsvSource({
+            "23505, true",    // unique_violation
+            "23514, true",    // check_violation
+            "23P01, true",    // exclusion_violation (double booking)
+            "23503, true",    // foreign_key_violation
+            "P0001, false",   // a trigger's RAISE EXCEPTION, e.g. the audit trigger's missing staff user
+            "40P01, false",   // deadlock
+            "08006, false",   // connection failure
+            "null, false"})
+    void recognisesIntegrityAndTriggerRefusalsAsDataRuleViolations(String sqlState, boolean expected) {
+        assertEquals(expected, JdbcSupport.breaksDataRule(new SQLException("failure", sqlState)));
+    }
+
+    @Test
+    void aDataRuleFailureCarriesTheServerMessageAndConstraint() {
+        PSQLException refusal = new PSQLException(new ServerErrorMessage(
+                "SERROR\0C23505\0Mduplicate key value violates unique constraint \"tutor_staff_user_id_key\"\0ntutor_staff_user_id_key\0"));
+
+        DataAccessException translated = JdbcSupport.failure("Failed to update tutor 3", refusal);
+
+        DataRuleViolationException rule = assertInstanceOf(DataRuleViolationException.class, translated);
+        assertEquals("Failed to update tutor 3: duplicate key value violates unique constraint \"tutor_staff_user_id_key\"",
+                rule.getMessage());
+        assertEquals("tutor_staff_user_id_key", rule.getConstraintName());
+        assertSame(refusal, rule.getCause());
+    }
+
+    @Test
+    void anUnknownAuditActorAndOtherFailuresStayPlainDataAccessExceptions() {
+        PSQLException unknownActor = new PSQLException(new ServerErrorMessage(
+                "SERROR\0C23503\0Mviolates foreign key constraint\0naudit_log_changed_by_fkey\0"));
+        SQLException deadlock = new SQLException("deadlock detected", "40P01");
+
+        assertEquals(DataAccessException.class, JdbcSupport.failure("Failed to create student", unknownActor).getClass());
+        DataAccessException plain = JdbcSupport.failure("Failed to create student", deadlock);
+        assertEquals(DataAccessException.class, plain.getClass());
+        assertEquals("Failed to create student", plain.getMessage());
+        assertSame(deadlock, plain.getCause());
     }
 }
