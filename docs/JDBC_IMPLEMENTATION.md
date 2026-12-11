@@ -93,7 +93,7 @@ The audit log therefore records every create, update, deactivation and delete un
 - **Resources:** every `Connection`, `PreparedStatement` and `ResultSet` is opened in try-with-resources and is closed even when an error occurs.
 - **Two unchecked exceptions:**
   - **`DataAccessException`:** wraps a `SQLException` with a message that says what failed. The original exception is kept as the cause, so the SQLSTATE and server detail are not lost.
-  - **`RecordInUseException`:** a subclass, thrown when a delete is refused because other rows refer to the record. `ON DELETE RESTRICT` raises SQLSTATE `23001` and `NO ACTION` raises `23503`; both are recognised.
+  - **`RecordInUseException`:** a subclass, thrown when a delete is refused because other rows refer to the record. `ON DELETE RESTRICT` raises SQLSTATE `23001` and `NO ACTION` raises `23503`; both are recognised. One `23503` is excluded: a violation of `audit_log_changed_by_fkey` means the configured staff user does not exist, not that the record has history, so it stays a plain `DataAccessException`.
 - **Nothing is swallowed.** The return values never hide a failure:
   - `update`, `delete` and `deactivate` return `true` only if exactly one row changed, and `false` only when no record has that id;
   - every other failure throws;

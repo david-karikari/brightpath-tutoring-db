@@ -154,6 +154,15 @@ class TutorDaoIT extends DatabaseTestSupport {
         }
 
         @Test
+        void aBlankNameIsRejectedAndTheStoredTutorIsUnchanged() throws SQLException {
+            long id = insertTutor("Mr Ofori", null);
+
+            assertThrows(IllegalArgumentException.class, () -> tutors.update(new Tutor(id, "  ", null, false)));
+
+            assertEquals(new Tutor(id, "Mr Ofori", null, true), tutors.findById(id).orElseThrow());
+        }
+
+        @Test
         void returnsFalseForAnIdThatDoesNotExistAndCreatesNothing() throws SQLException {
             long before = countTutors();
 

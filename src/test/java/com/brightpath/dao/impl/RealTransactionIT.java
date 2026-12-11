@@ -53,8 +53,13 @@ class RealTransactionIT {
         assertEquals(0, countTutorsWithIdFromAnotherConnection(created.getId()));
     }
 
+    /**
+     * A failed write leaves no row behind on a real connection. This cannot show that
+     * {@code JdbcSupport} calls {@code rollback()}: PostgreSQL discards a failed statement's work
+     * in any case. The rollback call itself is checked in {@code JdbcSupportTest}.
+     */
     @Test
-    void aFailedWriteIsRolledBackAndNothingIsCommitted() throws SQLException {
+    void aFailedWriteLeavesNothingCommitted() throws SQLException {
         long before = countAllTutorsFromAnotherConnection();
 
         assertThrows(DataAccessException.class,

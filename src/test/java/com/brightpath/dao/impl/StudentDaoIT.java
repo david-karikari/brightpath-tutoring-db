@@ -11,6 +11,7 @@ import java.math.BigDecimal;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -224,6 +225,48 @@ class StudentDaoIT extends DatabaseTestSupport {
             assertTrue(thrown.getMessage().contains("deactivate"), thrown.getMessage());
             assertTrue(students.findById(id).isPresent(), "the student must still exist");
             assertEquals(1, queryLong("SELECT count(*) FROM brightpath.student_rate WHERE student_id = ?", id));
+        }
+
+        @Test
+        void anUnknownStaffUserIsAGeneralFailureNotAClaimOfHistory() throws SQLException {
+            long id = insertStudent("Kofi Boateng");
+            StudentDaoImpl unknownStaff = new StudentDaoImpl(database, UNKNOWN_ID);
+
+            DataAccessException thrown = assertThrows(DataAccessException.class, () -> unknownStaff.delete(id));
+
+            assertEquals(DataAccessException.class, thrown.getClass(),
+                    "a student with no history must not be reported as RecordInUseException");
+            SQLException cause = assertInstanceOf(SQLException.class, thrown.getCause());
+            assertEquals("23503", cause.getSQLState(), "audit_log.changed_by must reference a staff user");
+            assertTrue(students.findById(id).isPresent(), "the delete must be rolled back");
+        }
+
+        @Test
+        void refusesAStudentBookedIntoASessionAndKeepsTheBooking() throws SQLException {
+            long id = insertStudent("Kofi Boateng");
+            long tutor = insertReturningId("""
+                    INSERT INTO brightpath.tutor (full_name)
+                    VALUES ('Mr Ofori')
+                    RETURNING tutor_id""");
+            long subject = insertReturningId("""
+                    INSERT INTO brightpath.subject (subject_name)
+                    VALUES (?)
+                    RETURNING subject_id""", "Test subject " + UUID.randomUUID());
+            execute("""
+                    INSERT INTO brightpath.tutor_subject (tutor_id, subject_id, qualification_status, confirmed_by, confirmed_at)
+                    VALUES (?, ?, 'CONFIRMED', ?, now())""", tutor, subject, staffUserId);
+            long session = insertReturningId("""
+                    INSERT INTO brightpath.tutoring_session (tutor_id, subject_id, scheduled_start, duration_minutes)
+                    VALUES (?, ?, TIMESTAMPTZ '2030-01-07 10:00 Africa/Accra', 60)
+                    RETURNING tutoring_session_id""", tutor, subject);
+            execute("INSERT INTO brightpath.session_participant (tutoring_session_id, student_id) VALUES (?, ?)",
+                    session, id);
+
+            RecordInUseException thrown = assertThrows(RecordInUseException.class, () -> students.delete(id));
+
+            assertTrue(thrown.getMessage().contains("deactivate"), thrown.getMessage());
+            assertTrue(students.findById(id).isPresent(), "the student must still exist");
+            assertEquals(1, queryLong("SELECT count(*) FROM brightpath.session_participant WHERE student_id = ?", id));
         }
 
         @Test
