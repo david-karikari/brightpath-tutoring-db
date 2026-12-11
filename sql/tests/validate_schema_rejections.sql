@@ -539,3 +539,29 @@ BEGIN;
 SET LOCAL search_path TO brightpath;
 INSERT INTO student (full_name) VALUES ('Anonymous');
 ROLLBACK;
+
+-- Names
+
+-- R56 A student with an empty name
+-- Expected error: student_full_name_not_blank
+BEGIN;
+SET LOCAL search_path TO brightpath;
+SET LOCAL brightpath.staff_user_id = '2';
+INSERT INTO student (full_name) VALUES ('');
+ROLLBACK;
+
+-- R57 A student whose name is only spaces and a tab
+-- Expected error: student_full_name_not_blank
+BEGIN;
+SET LOCAL search_path TO brightpath;
+SET LOCAL brightpath.staff_user_id = '2';
+INSERT INTO student (full_name) VALUES (E'   \t');
+ROLLBACK;
+
+-- R58 Renaming a tutor to spaces
+-- Expected error: tutor_full_name_not_blank
+BEGIN;
+SET LOCAL search_path TO brightpath;
+SET LOCAL brightpath.staff_user_id = '2';
+UPDATE tutor SET full_name = '   ' WHERE full_name = 'Ms Owusu';
+ROLLBACK;

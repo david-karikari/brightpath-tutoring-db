@@ -71,15 +71,16 @@ psql -h localhost -U postgres -d brightpath_tutoring -f sql/tests/validate_busin
 What to expect:
 - **`validate_seed.sql`:** every row should say PASS.
   - Run it straight after the seed. Check 36 expects every audit entry to come from the import.
-  - Each run of the Java demo adds four permanent audit entries, and the audit log cannot be edited. Check 36 then reports FAIL.
+  - Each run of the Java demo adds six permanent audit entries, and the audit log cannot be edited. Check 36 then reports FAIL.
   - Check 40 expects every progress note to have an audit entry. On a database built before the notes audit and then upgraded with `sql/upgrade_reporting_and_audit.sql`, it reports FAIL for the 20 notes loaded earlier.
-- **`validate_schema_rejections.sql`:** every one of its 55 invalid changes should end in the error named in the file.
+- **`validate_schema_rejections.sql`:** every one of its 58 invalid changes should end in the error named in the file.
 - **`business_questions.sql`:** prints the answers recorded in `docs/BUSINESS_QUESTIONS_RESULTS.md`.
 - **`validate_business_questions.sql`:** checks V1–V5 on the data behind the answers; each check states its expected result.
 
 **Existing database:** a new build already includes everything below. For a database built earlier, apply once:
 - [`sql/performance_indexes.sql`](sql/performance_indexes.sql) if it was built before the performance work;
-- [`sql/upgrade_reporting_and_audit.sql`](sql/upgrade_reporting_and_audit.sql) if it was built before the `monthly_tutor_summary` view existed. It adds the view, the `legacy_exclusion` table and the progress-note audit. It is safe to run more than once.
+- [`sql/upgrade_reporting_and_audit.sql`](sql/upgrade_reporting_and_audit.sql) if it was built before the `monthly_tutor_summary` view existed. It adds the view, the `legacy_exclusion` table and the progress-note audit. It is safe to run more than once;
+- [`sql/upgrade_nonblank_names.sql`](sql/upgrade_nonblank_names.sql) if it was built before blank student and tutor names were refused. It first lists any blank names (expected: none) and changes no rows; if one exists, the constraint is not added and the name must be corrected first. It is safe to run more than once.
 
 **Monthly report:** `SELECT * FROM brightpath.monthly_tutor_summary ORDER BY month, revenue_ghs DESC;` gives sessions, hours, attendance and revenue per tutor per month.
 

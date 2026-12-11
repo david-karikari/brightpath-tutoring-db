@@ -60,7 +60,9 @@ public class StudentDaoImpl implements StudentDao {
                     statement.setString(1, student.getFullName());
                     statement.setBoolean(2, student.isActive());
                     try (ResultSet keys = statement.executeQuery()) {
-                        keys.next();
+                        if (!keys.next()) {
+                            throw new SQLException("The database returned no generated student_id");
+                        }
                         return keys.getLong("student_id");
                     }
                 }

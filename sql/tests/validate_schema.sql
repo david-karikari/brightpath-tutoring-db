@@ -172,4 +172,17 @@ WHERE entity_name = 'tutoring_session' AND action = 'UPDATE'
   AND entity_key = '{"tutoring_session_id": 900030}'
   AND (after_state ->> 'scheduled_start')::timestamptz = '2030-04-01 11:00+00';
 
+-- Names
+
+-- A16 Ordinary names are accepted, including one with surrounding spaces
+-- Expected: 2 | 1
+WITH new_students AS (
+    INSERT INTO student (full_name) VALUES ('Ama Owusu'), (' Kwame Asare ') RETURNING student_id
+),
+new_tutors AS (
+    INSERT INTO tutor (full_name) VALUES ('Mr Ofori') RETURNING tutor_id
+)
+SELECT (SELECT count(*) FROM new_students) AS students_added,
+       (SELECT count(*) FROM new_tutors)   AS tutors_added;
+
 ROLLBACK;

@@ -18,11 +18,11 @@ Start psql in the project folder, connected to `brightpath_tutoring`.
    - It runs as one transaction: if anything fails, nothing is created.
    - Run it once. A second run stops at `CREATE SCHEMA brightpath`, because the schema already exists.
 2. **Test what is allowed.** `\i sql/tests/validate_schema.sql`
-   - Tests A01–A15. Each test has an `-- Expected:` line, and its `SELECT` prints the actual value to compare.
+   - Tests A01–A16. Each test has an `-- Expected:` line, and its `SELECT` prints the actual value to compare.
    - The file ends in `ROLLBACK`, so no test data is kept.
 3. **Test what is refused.** `\i sql/tests/validate_schema_rejections.sql`
    - It uses the migrated legacy data (`sql/seed.sql`, added in the seed-data branch), so run the seed first.
-   - Tests R01–R55. Each test is a `BEGIN … ROLLBACK` block. It passes when psql prints the error named on its `-- Expected error:` line. psql carries on to the next test, and nothing is saved.
+   - Tests R01–R58. Each test is a `BEGIN … ROLLBACK` block. It passes when psql prints the error named on its `-- Expected error:` line. psql carries on to the next test, and nothing is saved.
 
 All SQL files are plain statements: no `DO` blocks and no helper functions. The only functions are the schema's own: the trigger functions that enforce the rules, and `session_slot`, which the double-booking exclusion constraint uses to turn a start and duration into a time range.
 
@@ -222,7 +222,7 @@ The tests are in two plain SQL files. Both were run against `brightpath_tutoring
 | File | What it tests | Result |
 |---|---|---|
 | `validate_schema.sql` | 15 allowed actions and checks on structure, billing, reschedules and the audit log | **15 of 15** printed the expected value |
-| `validate_schema_rejections.sql` | 55 actions that must be refused, each with its expected error | **55 of 55** refused with the expected error |
+| `validate_schema_rejections.sql` | 58 actions that must be refused, each with its expected error | **58 of 58** refused with the expected error |
 
 The tests cover:
 
@@ -297,3 +297,17 @@ Added after the rubric assessment. A new build gets them from `sql/schema.sql` a
 - `validate_seed.sql` adds check 39 (session 40 kept in `legacy_exclusion`) and check 40 (every note audited).
 - `validate_business_questions.sql` adds V6 and V7.
 - On a fresh build: 40 of 40 seed checks PASS, `validate_schema.sql` gives the same values as before apart from A01, and 55 of 55 rejections fail with the expected error.
+
+## 15. Revision 4 additions
+
+| Object | What it is | Why |
+|---|---|---|
+| `student_full_name_not_blank`, `tutor_full_name_not_blank` | `CHECK (btrim(full_name, E' \t\r\n') <> '')` on `student` and `tutor` | NOT NULL alone accepted `''` or `'   '`. The DAOs already reject blank names, but the database now enforces it for every client, as `progress_note.note_text` already did. Tabs and line breaks count as blank too. Names with surrounding spaces are still accepted. |
+
+An existing database gets them from [`sql/upgrade_nonblank_names.sql`](../sql/upgrade_nonblank_names.sql). It first lists any blank names, then adds both constraints in one transaction. It never edits a row: if a blank name exists, adding the constraint fails, nothing changes, and the row must be corrected by hand. It is safe to run more than once.
+
+**Tests:**
+- `validate_schema.sql` A16: ordinary names, including one with surrounding spaces, are accepted.
+- `validate_schema_rejections.sql` R56–R58: an empty student name, a student name of spaces and a tab, and a tutor renamed to spaces are refused.
+- Checked 2026-12-11: no existing blank names in `brightpath_tutoring` or `brightpath_tutoring_test`. A fresh build and a revision 3 build upgraded with the script give identical schemas (`pg_dump -s`). 58 of 58 rejections fail with the expected error, and 40 of 40 seed checks pass.
+

@@ -62,7 +62,9 @@ public class TutorDaoImpl implements TutorDao {
                     setNullableLong(statement, 2, tutor.getStaffUserId());
                     statement.setBoolean(3, tutor.isActive());
                     try (ResultSet keys = statement.executeQuery()) {
-                        keys.next();
+                        if (!keys.next()) {
+                            throw new SQLException("The database returned no generated tutor_id");
+                        }
                         return keys.getLong("tutor_id");
                     }
                 }

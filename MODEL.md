@@ -1,6 +1,6 @@
 # Bright Path Tutoring Centre — Data Model (Draft for Review)
 
-> **Status (revision 3, 2026-12-11).** Sections 1–16 are the model as committed before the schema, kept as written so the review can see what was decided up front. Section 17 records where the built database differs from this draft or settles what the draft left open, and defines the approval terms used in all documents.
+> **Status (revision 4, 2026-12-11).** Sections 1–16 are the model as committed before the schema, kept as written so the review can see what was decided up front (revision 4 redraws one part of the conceptual ERD; §17.2 row 10). Section 17 records where the built database differs from this draft or settles what the draft left open, and defines the approval terms used in all documents.
 
 **Source tags used throughout**
 
@@ -197,6 +197,8 @@ The centre needs a database that:
 *Reading the notation (crow's foot):* a double bar means exactly one, a bar with a circle means zero or one, a crow's foot with a bar means one or more, and a crow's foot with a circle means zero or more. Example: TUTOR — SESSION ("delivers") — a session has exactly one tutor; a tutor delivers zero or more sessions. Audit entries describe changes to any important record; those links are deliberately not drawn as relationships (see §10).
 
 Revision 2 adds STUDENT_RATE **is applied to** SESSION_PARTICIPATION (R12). Staff confirmation of a qualification (R10) belongs to the Tutor–Subject relationship itself, so it appears only in the logical ERD, on `tutor_subject`.
+
+Revision 4 draws the tutor qualification as the associative entity TUTOR_QUALIFICATION in place of the TUTOR–SUBJECT line (§17.2 row 10). The diagram as first committed is in the history of `docs/erd/conceptual-erd.svg`.
 
 ---
 
@@ -951,6 +953,7 @@ The audit log could, in principle, reconstruct everything. Reschedules are model
 | 2 | Time semantics defined (§6.8): `timestamptz` / `date`, Africa/Accra, JDBC types, range helper; AMB-14 revised; HR-10. | Finding 5. |
 | 2 | `UNIQUE (student_id, effective_from)` shown as **UK1** in text and diagram. | Finding 6 (already modelled; clarified). |
 | 3 | Section 17 added: corrections after implementation, the approval terms, `legacy_exclusion`, the progress-note audit and the `monthly_tutor_summary` view. | Rubric assessment: the draft must agree with the schema. |
+| 4 | Conceptual ERD: TUTOR_QUALIFICATION drawn as an associative entity (§17.2 row 10). Blank student and tutor names refused (§17.5). | Rubric assessment, low-priority findings. |
 
 ---
 
@@ -978,7 +981,7 @@ So "the approved model" (for example in the existing-system assessment) means th
 | 7 | §14.2 item 14: DAO entities "to be confirmed" | `student` and `tutor`, implemented in `src/main/java`. |
 | 8 | AMB-22: emails "stored lowercase" | The schema enforces case-insensitive uniqueness (`guardian_email_unique` on `lower(email)`). The seed lowercases legacy emails; new entries keep the case typed. |
 | 9 | Q3 wording: the glossary and §14.2 item 5 count withdrawals; the AMB-07 entry mentions only cancellations | The implemented rule: **missed = no-show, withdrawal, or any cancellation; reschedules are not missed.** AMB-07 decides only which cancellations count (all, for now). |
-| 10 | §4.1 lists the tutor qualification as an entity; the conceptual ERD shows TUTOR–SUBJECT as a relationship | It is the associative entity `tutor_subject`, carrying `qualification_status`, `confirmed_by` and `confirmed_at` (logical ERD and schema). The conceptual diagram is names-only and was not redrawn. |
+| 10 | §4.1 lists the tutor qualification as an entity; the conceptual ERD showed TUTOR–SUBJECT as a relationship | It is the associative entity `tutor_subject`, carrying `qualification_status`, `confirmed_by` and `confirmed_at` (logical ERD and schema). **Revision 4 redraws the conceptual ERD to match:** TUTOR **holds** TUTOR_QUALIFICATION, which **is covered by** SUBJECT (each qualification: exactly one tutor and one subject; a tutor or subject: zero or more). It is an entity because it has its own facts (status, who confirmed it and when) and because sessions depend on it. SESSION keeps its lines to TUTOR and SUBJECT; the rule that the pair must be a qualification is the composite foreign key in the logical ERD. Staff confirmation stays out of the conceptual diagram, as §5 says. |
 | 11 | Rules not in the draft | Built and documented in [DDL_DESIGN §10](docs/DDL_DESIGN.md): only SCHEDULED sessions can be rescheduled; a session's time changes only through a reschedule; the billed rate of an attended participation cannot change; a participant can be deleted only while BOOKED in a SCHEDULED session. |
 | 12 | AMB-02: session 40 "rejected and documented" | The source row is kept unchanged in a new table, `legacy_exclusion` (source file, key, the raw row as JSON, reason, who and when), so the manager can decide on it from the database. |
 
@@ -999,3 +1002,7 @@ So "the approved model" (for example in the existing-system assessment) means th
 
 - **`legacy_exclusion`** (row 12 above): an entity outside the business model, holding source rows the migration did not load. Audited.
 - **`monthly_tutor_summary`** view: one row per tutor per month with sessions and hours delivered, attendance, cancellations, unrecorded sessions and revenue, using the Q1 and Q2 rules. It is the improvement beyond the brief ([DESIGN_RATIONALE §6](docs/DESIGN_RATIONALE.md)).
+
+### 17.5 Added in revision 4
+
+- **Names may not be blank.** `student.full_name` and `tutor.full_name` were NOT NULL only, so an empty or whitespace-only name could be stored. Both now have a CHECK (`student_full_name_not_blank`, `tutor_full_name_not_blank`) that refuses a name made only of spaces, tabs or line breaks. Existing databases get it from `sql/upgrade_nonblank_names.sql`, which changes no rows.
