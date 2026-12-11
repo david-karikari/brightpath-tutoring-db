@@ -1,0 +1,85 @@
+SET
+Null display is "(null)".
+=== Q1 How many sessions did each tutor deliver last month? ===
+    Completed sessions per tutor in February 2025, including tutors with none.
+   tutor   | completed_sessions | of_which_subject_not_in_tutors_csv | of_which_in_double_booked_slot 
+-----------+--------------------+------------------------------------+--------------------------------
+ Mr Adjei  |                 14 |                                  6 |                              2
+ Mr Tetteh |                 12 |                                  7 |                              0
+ Ms Bonsu  |                  7 |                                  2 |                              0
+ Ms Owusu  |                  0 |                                  0 |                              0
+(4 rows)
+
+=== Q2 Which subjects bring in the most revenue? ===
+    Revenue by subject, completed February 2025 sessions, at the rate in force on the session date.
+ subject | completed_sessions | revenue_ghs | revenue_at_export_rate_ghs | export_overstates_by_ghs | sessions_priced_from_export_only | sessions_with_unlisted_tutor_subject | sessions_in_double_booked_slot 
+---------+--------------------+-------------+----------------------------+--------------------------+----------------------------------+--------------------------------------+--------------------------------
+ English |                 11 |      700.00 |                     730.00 |                    30.00 |                                6 |                                    9 |                              0
+ Science |                  9 |      620.00 |                     630.00 |                    10.00 |                                6 |                                    2 |                              0
+ French  |                  7 |      440.00 |                     450.00 |                    10.00 |                                5 |                                    4 |                              0
+ Maths   |                  6 |      410.00 |                     410.00 |                     0.00 |                                3 |                                    0 |                              2
+(4 rows)
+
+=== Q2 total ===
+ completed_sessions | revenue_ghs | revenue_at_export_rate_ghs 
+--------------------+-------------+----------------------------
+                 33 |     2170.00 |                    2220.00
+(1 row)
+
+=== Q2 detail: sessions whose price differs from the exported rate ===
+ session_id | subject | student_name | session_date | rate_in_export | rate_in_force 
+------------+---------+--------------+--------------+----------------+---------------
+          3 | Science | Kojo Mensah  | 2025-02-04   |          70.00 |         60.00
+          6 | English | Abena Osei   | 2025-02-05   |          60.00 |         50.00
+          9 | French  | Kojo Mensah  | 2025-02-06   |          70.00 |         60.00
+         12 | English | Abena Osei   | 2025-02-10   |          60.00 |         50.00
+         14 | English | Abena Osei   | 2025-02-11   |          60.00 |         50.00
+(5 rows)
+
+=== Q3 Which students are slipping on attendance? ===
+    Students with two or more February 2025 sessions that were CANCELLED or NO_SHOW.
+    RESCHEDULED rows are shown separately and NOT counted as missed.
+ student_name  | cancelled | no_show | missed_total | rescheduled_not_counted | completed 
+---------------+-----------+---------+--------------+-------------------------+-----------
+ Selorm Agbeko |         2 |       2 |            4 |                       0 |         5
+(1 row)
+
+=== Q3 evidence: every February CANCELLED or NO_SHOW row ===
+ session_id | student_name  |   tutor   | subject |    scheduled_for    |  status   
+------------+---------------+-----------+---------+---------------------+-----------
+         23 | Abena Osei    | Mr Adjei  | French  | 2025-02-19 17:00:00 | NO_SHOW
+         25 | Kojo Mensah   | Ms Bonsu  | Science | 2025-02-20 16:00:00 | NO_SHOW
+         33 | Selorm Agbeko | Ms Bonsu  | English | 2025-02-04 14:00:00 | NO_SHOW
+         34 | Selorm Agbeko | Ms Bonsu  | English | 2025-02-11 14:00:00 | CANCELLED
+         15 | Selorm Agbeko | Mr Tetteh | French  | 2025-02-11 17:00:00 | CANCELLED
+         35 | Selorm Agbeko | Ms Bonsu  | English | 2025-02-18 14:00:00 | NO_SHOW
+(6 rows)
+
+=== Q4 A session full history, for a disputed bill ===
+    Abena Osei, Science, finally took place on 2025-02-19: every reschedule and the rate charged.
+ event_no |            event             | session_id |   tutor   |    scheduled_for    |   status    |     moved_from      | rate_in_force_on_this_date | rate_shown_in_export 
+----------+------------------------------+------------+-----------+---------------------+-------------+---------------------+----------------------------+----------------------
+        1 | original booking             |         36 | Mr Tetteh | 2025-02-12 18:00:00 | RESCHEDULED | (null)              |                      50.00 |                60.00
+        2 | reschedule 1                 |         37 | Mr Tetteh | 2025-02-13 18:00:00 | RESCHEDULED | 2025-02-12 18:00:00 |                      50.00 |                60.00
+        3 | final session (reschedule 2) |         38 | Mr Tetteh | 2025-02-19 18:00:00 | COMPLETED   | 2025-02-13 18:00:00 |                      60.00 |                60.00
+(3 rows)
+
+=== Q4 summary: rate charged for the session that took place ===
+ session_id | session_date | times_rescheduled | originally_booked_for | rate_change_effective_from | old_rate_ghs | new_rate_ghs | rate_charged_ghs_per_hour | duration_min | amount_charged_ghs 
+------------+--------------+-------------------+-----------------------+----------------------------+--------------+--------------+---------------------------+--------------+--------------------
+         38 | 2025-02-19   |                 2 | 2025-02-12 18:00:00   | 2025-02-15                 |        50.00 |        60.00 |                     60.00 |           60 |              60.00
+(1 row)
+
+=== Q5 What was a student rate on a given date? Kojo Mensah on 2025-02-10 ===
+    Rate log entries for the student:
+ student_name | old_rate_ghs | new_rate_ghs | effective_from |   changed_by   
+--------------+--------------+--------------+----------------+----------------
+ Kojo Mensah  |        60.00 |        70.00 | 2025-02-15     | Centre manager
+(1 row)
+
+    Rate in force on 2025-02-10:
+ student_name |  on_date   | hourly_rate_ghs |                    how_established                    | rate_shown_in_sessions_csv 
+--------------+------------+-----------------+-------------------------------------------------------+----------------------------
+ Kojo Mensah  | 2025-02-10 |           60.00 | old_rate of the first change effective after the date |                      70.00
+(1 row)
+

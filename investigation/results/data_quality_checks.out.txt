@@ -1,0 +1,298 @@
+SET
+Null display is "(null)".
+=== DQ-00 Every raw value can be read as its intended type ===
+             check_name              | invalid_values 
+-------------------------------------+----------------
+ sessions.session_id integer         |              0
+ sessions.scheduled_for timestamp    |              0
+ sessions.duration_min integer       |              0
+ sessions.rescheduled_from timestamp |              0
+ sessions.hourly_rate_ghs numeric    |              0
+ rate_changes.old_rate_ghs numeric   |              0
+ rate_changes.new_rate_ghs numeric   |              0
+ rate_changes.effective_from date    |              0
+(8 rows)
+
+=== DQ-01 Profile of the export ===
+ session_rows | distinct_session_ids | students | guardian_names | tutors_in_sessions | subjects_in_sessions |     first_slot      |      last_slot      
+--------------+----------------------+----------+----------------+--------------------+----------------------+---------------------+---------------------
+           41 |                   41 |        7 |              7 |                  3 |                    4 | 2025-02-03 16:00:00 | 2025-02-27 17:00:00
+(1 row)
+
+   status    | rows 
+-------------+------
+ COMPLETED   |   33
+ NO_SHOW     |    4
+ CANCELLED   |    2
+ RESCHEDULED |    2
+(4 rows)
+
+=== DQ-02a Tutor double-booking: same tutor, overlapping time slots (all statuses shown) ===
+  tutor   | session_a |   student_a    | subject_a | status_a  | session_b |  student_b  | subject_b | status_b  |    slot_a_start     |    slot_b_start     | both_went_ahead 
+----------+-----------+----------------+-----------+-----------+-----------+-------------+-----------+-----------+---------------------+---------------------+-----------------
+ Mr Adjei |        39 | Adwoa Frimpong | Maths     | COMPLETED |        40 | Kojo Mensah | Maths     | COMPLETED | 2025-02-25 13:00:00 | 2025-02-25 13:00:00 | t
+(1 row)
+
+=== DQ-02b Student double-booking: same student, overlapping time slots ===
+ student_name | session_a | tutor_a | status_a | session_b | tutor_b | status_b | slot_a_start | slot_b_start 
+--------------+-----------+---------+----------+-----------+---------+----------+--------------+--------------
+(0 rows)
+
+=== DQ-03a Tutors and subjects: names used in sessions vs tutors.csv ===
+ issue | value 
+-------+-------
+(0 rows)
+
+=== DQ-03b Tutor-subject pairs used in sessions that tutors.csv does not list ===
+   tutor   | subject | sessions | completed | no_show | cancelled | rescheduled |   session_ids    
+-----------+---------+----------+-----------+---------+-----------+-------------+------------------
+ Mr Adjei  | English |        4 |         4 |       0 |         0 |           0 | 8, 26, 28, 29
+ Mr Adjei  | French  |        3 |         2 |       1 |         0 |           0 | 19, 23, 32
+ Mr Tetteh | English |        5 |         5 |       0 |         0 |           0 | 2, 4, 12, 14, 22
+ Mr Tetteh | French  |        3 |         2 |       0 |         1 |           0 | 13, 15, 16
+ Ms Bonsu  | Science |        3 |         2 |       1 |         0 |           0 | 5, 17, 25
+(5 rows)
+
+=== DQ-03c Size of the tutor-subject conflict ===
+ sessions_with_unlisted_pair | of_which_completed | all_sessions | unlisted_pairs 
+-----------------------------+--------------------+--------------+----------------
+                          18 |                 15 |           41 |              5
+(1 row)
+
+=== DQ-03d Declared tutor-subject pairs never used in any session ===
+  tutor   | subject 
+----------+---------
+ Ms Owusu | English
+ Ms Owusu | French
+(2 rows)
+
+=== DQ-04a Rate shown in sessions.csv per student (the export shows one value per student) ===
+  student_name   | rows | rates_shown_in_export | first_session | last_session | has_rate_history 
+-----------------+------+-----------------------+---------------+--------------+------------------
+ Abena Osei      |   10 | 60.00                 | 2025-02-05    | 2025-02-27   | t
+ Adwoa Frimpong  |    4 | 80.00                 | 2025-02-07    | 2025-02-25   | f
+ Esi Quaye       |    4 | 60.00                 | 2025-02-04    | 2025-02-14   | f
+ Fiifi Tetteh    |    4 | 60.00                 | 2025-02-11    | 2025-02-26   | f
+ Kojo Mensah     |    7 | 70.00                 | 2025-02-04    | 2025-02-27   | t
+ Maimuna Iddrisu |    3 | 60.00                 | 2025-02-05    | 2025-02-26   | f
+ Selorm Agbeko   |    9 | 80.00                 | 2025-02-03    | 2025-02-18   | f
+(7 rows)
+
+=== DQ-04b Rate log vs the rate shown in sessions.csv ===
+ student_name | old_rate_ghs | new_rate_ghs | effective_from |   changed_by   | rate_shown_in_export 
+--------------+--------------+--------------+----------------+----------------+----------------------
+ Abena Osei   |        50.00 |        60.00 | 2025-02-15     | Centre manager | 60.00
+ Kojo Mensah  |        60.00 |        70.00 | 2025-02-15     | Centre manager | 70.00
+(2 rows)
+
+=== DQ-04c Sessions whose exported rate differs from the rate in force on the session date ===
+ session_id | student_name | session_date |   status    | rate_in_export | rate_in_force | overstated_by 
+------------+--------------+--------------+-------------+----------------+---------------+---------------
+          3 | Kojo Mensah  | 2025-02-04   | COMPLETED   |          70.00 |         60.00 |         10.00
+          6 | Abena Osei   | 2025-02-05   | COMPLETED   |          60.00 |         50.00 |         10.00
+          9 | Kojo Mensah  | 2025-02-06   | COMPLETED   |          70.00 |         60.00 |         10.00
+         12 | Abena Osei   | 2025-02-10   | COMPLETED   |          60.00 |         50.00 |         10.00
+         14 | Abena Osei   | 2025-02-11   | COMPLETED   |          60.00 |         50.00 |         10.00
+         36 | Abena Osei   | 2025-02-12   | RESCHEDULED |          60.00 |         50.00 |         10.00
+         37 | Abena Osei   | 2025-02-13   | RESCHEDULED |          60.00 |         50.00 |         10.00
+(7 rows)
+
+=== DQ-04d Students with more than one logged change, or a change that does not follow the previous one ===
+ student_name | logged_changes 
+--------------+----------------
+(0 rows)
+
+=== DQ-05 Student and guardian details repeated on every session row ===
+  student_name   | rows_repeating_details | distinct_guardian_names | distinct_phones | distinct_emails_exact | distinct_emails_ignoring_case 
+-----------------+------------------------+-------------------------+-----------------+-----------------------+-------------------------------
+ Abena Osei      |                     10 |                       1 |               1 |                     1 |                             1
+ Adwoa Frimpong  |                      4 |                       1 |               1 |                     1 |                             1
+ Esi Quaye       |                      4 |                       1 |               1 |                     1 |                             1
+ Fiifi Tetteh    |                      4 |                       1 |               1 |                     2 |                             1
+ Kojo Mensah     |                      7 |                       1 |               1 |                     1 |                             1
+ Maimuna Iddrisu |                      3 |                       1 |               1 |                     1 |                             1
+ Selorm Agbeko   |                      9 |                       1 |               1 |                     1 |                             1
+(7 rows)
+
+=== DQ-05b Total copies of guardian contact details ===
+ session_rows | distinct_guardian_records | guardian_values_stored | guardian_values_needed 
+--------------+---------------------------+------------------------+------------------------
+           41 |                         7 |                    123 |                     21
+(1 row)
+
+=== DQ-06a Guardian contact values that differ between rows for the same student ===
+ student_name | guardian_name | guardian_phone |    guardian_email    | rows | session_ids 
+--------------+---------------+----------------+----------------------+------+-------------
+ Fiifi Tetteh | Mr Tetteh     | 0559990004     | tetteh.g@example.com |    3 | 13, 18, 26
+ Fiifi Tetteh | Mr Tetteh     | 0559990004     | TETTEH.G@example.com |    1 | 41
+(2 rows)
+
+=== DQ-06b Contact values shared between different students (possible siblings or copy errors) ===
+ field | value | students 
+-------+-------+----------
+(0 rows)
+
+=== DQ-06c Contact value formats ===
+ phones_not_10_digits_starting_0 | emails_wrong_shape | emails_with_upper_case 
+---------------------------------+--------------------+------------------------
+                               0 |                  0 |                      1
+(1 row)
+
+=== DQ-06d Person names that collide across roles ===
+   name    |          role_1          | role_2 
+-----------+--------------------------+--------
+ Mr Tetteh | guardian of Fiifi Tetteh | tutor
+(1 row)
+
+=== DQ-07a Attendance outcome by student (all rows, all dates) ===
+  student_name   | rows | completed | no_show | cancelled | rescheduled 
+-----------------+------+-----------+---------+-----------+-------------
+ Selorm Agbeko   |    9 |         5 |       2 |         2 |           0
+ Abena Osei      |   10 |         7 |       1 |         0 |           2
+ Kojo Mensah     |    7 |         6 |       1 |         0 |           0
+ Adwoa Frimpong  |    4 |         4 |       0 |         0 |           0
+ Esi Quaye       |    4 |         4 |       0 |         0 |           0
+ Fiifi Tetteh    |    4 |         4 |       0 |         0 |           0
+ Maimuna Iddrisu |    3 |         3 |       0 |         0 |           0
+(7 rows)
+
+=== DQ-07b Attendance outcome by tutor ===
+   tutor   | rows | completed | no_show | cancelled | rescheduled 
+-----------+------+-----------+---------+-----------+-------------
+ Mr Adjei  |   15 |        14 |       1 |         0 |           0
+ Mr Tetteh |   15 |        12 |       0 |         1 |           2
+ Ms Bonsu  |   11 |         7 |       3 |         1 |           0
+(3 rows)
+
+=== DQ-07c Recurring missed slot: same student, tutor, subject, weekday and time ===
+ student_name  |   tutor   | subject | weekly_slot |                         occurrences                          
+---------------+-----------+---------+-------------+--------------------------------------------------------------
+ Abena Osei    | Mr Tetteh | Science | Wed 18:00   | 2025-02-12 RESCHEDULED; 2025-02-19 COMPLETED
+ Selorm Agbeko | Ms Bonsu  | English | Tue 14:00   | 2025-02-04 NO_SHOW; 2025-02-11 CANCELLED; 2025-02-18 NO_SHOW
+(2 rows)
+
+=== DQ-08a Rescheduling links: each row with rescheduled_from, matched to the row it replaced ===
+ session_id |    scheduled_for    |   status    |  rescheduled_from   | predecessor_session_id | predecessor_status | candidate_predecessors 
+------------+---------------------+-------------+---------------------+------------------------+--------------------+------------------------
+         37 | 2025-02-13 18:00:00 | RESCHEDULED | 2025-02-12 18:00:00 |                     36 | RESCHEDULED        |                      1
+         38 | 2025-02-19 18:00:00 | COMPLETED   | 2025-02-13 18:00:00 |                     37 | RESCHEDULED        |                      1
+(2 rows)
+
+=== DQ-08b Rescheduling chains reconstructed end to end ===
+ head_id | step | session_id | student_name |   tutor   | subject |    scheduled_for    |   status    
+---------+------+------------+--------------+-----------+---------+---------------------+-------------
+      36 |    1 |         36 | Abena Osei   | Mr Tetteh | Science | 2025-02-12 18:00:00 | RESCHEDULED
+      36 |    2 |         37 | Abena Osei   | Mr Tetteh | Science | 2025-02-13 18:00:00 | RESCHEDULED
+      36 |    3 |         38 | Abena Osei   | Mr Tetteh | Science | 2025-02-19 18:00:00 | COMPLETED
+(3 rows)
+
+=== DQ-08c Status consistency within rescheduling ===
+ issue | session_id | scheduled_for | status 
+-------+------------+---------------+--------
+(0 rows)
+
+=== DQ-08d What the export does not record about a reschedule ===
+   column_name    
+------------------
+ rescheduled_from
+(1 row)
+
+=== DQ-09a Progress notes by status ===
+   status    | rows | with_note | without_note 
+-------------+------+-----------+--------------
+ CANCELLED   |    2 |         0 |            2
+ COMPLETED   |   33 |        21 |           12
+ NO_SHOW     |    4 |         0 |            4
+ RESCHEDULED |    2 |         0 |            2
+(4 rows)
+
+=== DQ-09b The same note text reused across sessions ===
+                 progress_notes                 | times_used | students |            subjects             |        session_ids         
+------------------------------------------------+------------+----------+---------------------------------+----------------------------
+ Struggled with essay structure.                |          8 |        6 | English, French, Maths, Science | 5, 6, 7, 8, 14, 19, 28, 40
+ Needs more practice reading aloud.             |          5 |        4 | English, French, Science        | 9, 12, 13, 20, 29
+ Excellent progress, ahead of the class.        |          4 |        3 | French, Maths, Science          | 16, 24, 27, 32
+ Fractions now solid; start decimals next week. |          4 |        4 | English, Science                | 2, 4, 17, 18
+(4 rows)
+
+=== DQ-09c Notes whose content does not fit the session subject (keyword heuristic) ===
+ session_id |  student_name   | subject |  status   |                 progress_notes                 | topic_suggested_by_note 
+------------+-----------------+---------+-----------+------------------------------------------------+-------------------------
+          2 | Esi Quaye       | English | COMPLETED | Fractions now solid; start decimals next week. | Maths
+          4 | Selorm Agbeko   | English | COMPLETED | Fractions now solid; start decimals next week. | Maths
+          5 | Selorm Agbeko   | Science | COMPLETED | Struggled with essay structure.                | English/French
+         17 | Adwoa Frimpong  | Science | COMPLETED | Fractions now solid; start decimals next week. | Maths
+         18 | Fiifi Tetteh    | Science | COMPLETED | Fractions now solid; start decimals next week. | Maths
+         20 | Maimuna Iddrisu | Science | COMPLETED | Needs more practice reading aloud.             | English/French
+         40 | Kojo Mensah     | Maths   | COMPLETED | Struggled with essay structure.                | English/French
+(7 rows)
+
+=== DQ-09d Notes on sessions that did not take place ===
+ session_id | student_name | status | progress_notes 
+------------+--------------+--------+----------------
+(0 rows)
+
+=== DQ-09e Who wrote each note and when ===
+ note_author_or_time_columns 
+-----------------------------
+                           0
+(1 row)
+
+=== DQ-10 Missing values per column (sessions.csv) ===
+ session_id | student_name | guardian_name | guardian_phone | guardian_email | tutor | subject | scheduled_for | duration_min | status | rescheduled_from | hourly_rate_ghs | progress_notes 
+------------+--------------+---------------+----------------+----------------+-------+---------+---------------+--------------+--------+------------------+-----------------+----------------
+          0 |            0 |             0 |              0 |              0 |     0 |       0 |             0 |            0 |      0 |               39 |               0 |             20
+(1 row)
+
+=== DQ-10b Values with leading/trailing spaces (any file) ===
+     file     | rows_with_padded_values 
+--------------+-------------------------
+ sessions     |                       0
+ rate_changes |                       0
+ tutors       |                       0
+(3 rows)
+
+=== DQ-11 Statuses, durations and rates outside the expected values ===
+                  issue                   | rows 
+------------------------------------------+------
+ status not in the four documented values |    0
+ status not upper case                    |    0
+ duration not 60 minutes                  |    0
+ duration <= 0                            |    0
+ rate <= 0                                |    0
+ rate change with new = old               |    0
+ session after "today" (2025-02-28)       |    0
+ session before February 2025             |    0
+(8 rows)
+
+=== DQ-12a Row order: session_id order vs date order ===
+ session_id |    scheduled_for    |   status    | lower_id_that_is_later 
+------------+---------------------+-------------+------------------------
+         33 | 2025-02-04 14:00:00 | NO_SHOW     |                     32
+         34 | 2025-02-11 14:00:00 | CANCELLED   |                     32
+         35 | 2025-02-18 14:00:00 | NO_SHOW     |                     32
+         36 | 2025-02-12 18:00:00 | RESCHEDULED |                     35
+         37 | 2025-02-13 18:00:00 | RESCHEDULED |                     35
+         38 | 2025-02-19 18:00:00 | COMPLETED   |                     32
+         39 | 2025-02-25 13:00:00 | COMPLETED   |                     32
+         40 | 2025-02-25 13:00:00 | COMPLETED   |                     32
+         41 | 2025-02-26 14:00:00 | COMPLETED   |                     32
+(9 rows)
+
+=== DQ-12b Duplicate session identifiers ===
+ session_id | count 
+------------+-------
+(0 rows)
+
+=== DQ-12c Who changed rates ===
+   changed_by   | changes 
+----------------+---------
+ Centre manager |       2
+(1 row)
+
+=== DQ-12d Bookings at the same time for the same tutor that are both recorded as delivered and billed ===
+  tutor   |    scheduled_for    | session_a |   student_a    | subject_a | rate_a | session_b |  student_b  | subject_b | rate_b 
+----------+---------------------+-----------+----------------+-----------+--------+-----------+-------------+-----------+--------
+ Mr Adjei | 2025-02-25 13:00:00 |        39 | Adwoa Frimpong | Maths     |  80.00 |        40 | Kojo Mensah | Maths     |  70.00
+(1 row)
+
