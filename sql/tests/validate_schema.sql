@@ -6,7 +6,7 @@ SET LOCAL search_path TO brightpath, public;
 -- Structure
 
 -- A01 Tables in schema brightpath
--- Expected: 13
+-- Expected: 14
 SELECT count(*) AS tables
 FROM information_schema.tables
 WHERE table_schema = 'brightpath' AND table_type = 'BASE TABLE';

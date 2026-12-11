@@ -79,3 +79,34 @@ WHERE ts.status = 'HELD'
   AND sp.attendance_status = 'ATTENDED'
   AND ts.scheduled_start >= TIMESTAMPTZ '2025-02-01 00:00 Africa/Accra'
   AND ts.scheduled_start <  TIMESTAMPTZ '2025-03-01 00:00 Africa/Accra';
+
+-- V6 monthly_tutor_summary against Q1: sessions delivered per tutor in February
+-- Expected: 0 tutors where the view and the Q1 rule disagree
+SELECT count(*) AS tutors_disagreeing
+FROM monthly_tutor_summary AS v
+JOIN (SELECT t.tutor_id,
+             count(ts.tutoring_session_id) FILTER (
+                 WHERE ts.status = 'HELD'
+                   AND EXISTS (SELECT 1 FROM session_participant AS sp
+                               WHERE sp.tutoring_session_id = ts.tutoring_session_id
+                                 AND sp.attendance_status = 'ATTENDED')) AS delivered
+      FROM tutor AS t
+      LEFT JOIN tutoring_session AS ts
+             ON ts.tutor_id = t.tutor_id
+            AND ts.scheduled_start >= TIMESTAMPTZ '2025-02-01 00:00 Africa/Accra'
+            AND ts.scheduled_start <  TIMESTAMPTZ '2025-03-01 00:00 Africa/Accra'
+      GROUP BY t.tutor_id) AS q1 ON q1.tutor_id = v.tutor_id
+WHERE v.month = DATE '2025-02-01'
+  AND v.sessions_delivered <> q1.delivered;
+
+-- V7 monthly_tutor_summary against Q2: February revenue
+-- Expected: both totals 2100.00, and one row per tutor (4)
+SELECT (SELECT sum(revenue_ghs) FROM monthly_tutor_summary WHERE month = DATE '2025-02-01') AS view_revenue_ghs,
+       (SELECT sum(round(sp.applied_hourly_rate_ghs * ts.duration_minutes / 60.0, 2))
+        FROM session_participant AS sp
+        JOIN tutoring_session AS ts ON ts.tutoring_session_id = sp.tutoring_session_id
+        WHERE ts.status = 'HELD'
+          AND sp.attendance_status = 'ATTENDED'
+          AND ts.scheduled_start >= TIMESTAMPTZ '2025-02-01 00:00 Africa/Accra'
+          AND ts.scheduled_start <  TIMESTAMPTZ '2025-03-01 00:00 Africa/Accra')       AS q2_revenue_ghs,
+       (SELECT count(*) FROM monthly_tutor_summary WHERE month = DATE '2025-02-01')    AS tutor_rows;

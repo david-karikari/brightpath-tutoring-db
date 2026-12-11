@@ -113,7 +113,6 @@ WITH disputed_session AS (
            ts.status,
            sp.student_id,
            sp.attendance_status,
-           sp.applied_student_rate_id,
            sp.applied_hourly_rate_ghs
     FROM tutoring_session AS ts
     JOIN subject AS su              ON su.subject_id = ts.subject_id
@@ -125,61 +124,76 @@ WITH disputed_session AS (
       AND ts.scheduled_start >= TIMESTAMPTZ '2025-02-19 00:00 Africa/Accra'
       AND ts.scheduled_start <  TIMESTAMPTZ '2025-02-20 00:00 Africa/Accra'
 ),
-original_booking AS (
-    SELECT ds.tutoring_session_id,
-           coalesce(sr.previous_start, ds.scheduled_start)              AS original_start,
-           coalesce(sr.previous_duration_minutes, ds.duration_minutes)  AS original_duration
+history AS (
+    SELECT 0                                                            AS step,
+           'Originally booked'                                          AS event,
+           NULL::timestamptz                                            AS moved_from,
+           coalesce(sr.previous_start, ds.scheduled_start)              AS slot_start,
+           coalesce(sr.previous_duration_minutes, ds.duration_minutes)  AS duration_minutes,
+           NULL::text                                                   AS requested_by,
+           NULL::text                                                   AS reason,
+           NULL::text                                                   AS recorded_by,
+           NULL::text                                                   AS session_status,
+           NULL::numeric                                                AS billed_rate_ghs,
+           NULL::numeric                                                AS charge_ghs,
+           ds.student_id
     FROM disputed_session AS ds
     LEFT JOIN session_reschedule AS sr
            ON sr.tutoring_session_id = ds.tutoring_session_id
           AND sr.sequence_no = 1
+    UNION ALL
+    SELECT sr.sequence_no,
+           'Rescheduled',
+           sr.previous_start,
+           sr.new_start,
+           sr.new_duration_minutes,
+           CASE WHEN sr.requested_by_party = 'UNKNOWN' THEN 'not recorded' ELSE sr.requested_by_party END,
+           coalesce(sr.reason, 'not recorded'),
+           CASE WHEN su.role = 'SYSTEM' THEN 'not recorded (legacy import)' ELSE su.full_name END,
+           NULL,
+           NULL,
+           NULL,
+           ds.student_id
+    FROM disputed_session AS ds
+    JOIN session_reschedule AS sr ON sr.tutoring_session_id = ds.tutoring_session_id
+    JOIN staff_user AS su         ON su.staff_user_id = sr.rescheduled_by
+    UNION ALL
+    SELECT (SELECT count(*) FROM session_reschedule AS sr
+            WHERE sr.tutoring_session_id = ds.tutoring_session_id) + 1,
+           'Took place',
+           NULL,
+           ds.scheduled_start,
+           ds.duration_minutes,
+           NULL,
+           NULL,
+           NULL,
+           ds.status || ' / ' || ds.attendance_status,
+           ds.applied_hourly_rate_ghs,
+           round(ds.applied_hourly_rate_ghs * ds.duration_minutes / 60.0, 2),
+           ds.student_id
+    FROM disputed_session AS ds
 )
-SELECT 0                                                                  AS step,
-       'Originally booked'                                                AS event,
-       NULL                                                               AS moved_from,
-       to_char(ob.original_start AT TIME ZONE 'Africa/Accra', 'YYYY-MM-DD HH24:MI') AS slot,
-       ob.original_duration                                               AS duration_minutes,
-       NULL                                                               AS requested_by,
-       NULL                                                               AS reason,
-       NULL                                                               AS recorded_by,
-       NULL                                                               AS session_status,
-       NULL::numeric                                                      AS billed_rate_ghs,
-       NULL::date                                                         AS rate_effective_from,
-       NULL::numeric                                                      AS charge_ghs
-FROM original_booking AS ob
-UNION ALL
-SELECT sr.sequence_no,
-       'Rescheduled',
-       to_char(sr.previous_start AT TIME ZONE 'Africa/Accra', 'YYYY-MM-DD HH24:MI'),
-       to_char(sr.new_start AT TIME ZONE 'Africa/Accra', 'YYYY-MM-DD HH24:MI'),
-       sr.new_duration_minutes,
-       CASE WHEN sr.requested_by_party = 'UNKNOWN' THEN 'not recorded' ELSE sr.requested_by_party END,
-       coalesce(sr.reason, 'not recorded'),
-       CASE WHEN su.role = 'SYSTEM' THEN 'not recorded (legacy import)' ELSE su.full_name END,
-       NULL,
-       NULL,
-       NULL,
-       NULL
-FROM disputed_session AS ds
-JOIN session_reschedule AS sr ON sr.tutoring_session_id = ds.tutoring_session_id
-JOIN staff_user AS su         ON su.staff_user_id = sr.rescheduled_by
-UNION ALL
-SELECT (SELECT count(*) FROM session_reschedule AS sr
-        WHERE sr.tutoring_session_id = ds.tutoring_session_id) + 1,
-       'Took place',
-       NULL,
-       to_char(ds.scheduled_start AT TIME ZONE 'Africa/Accra', 'YYYY-MM-DD HH24:MI'),
-       ds.duration_minutes,
-       NULL,
-       NULL,
-       NULL,
-       ds.status || ' / ' || ds.attendance_status,
-       ds.applied_hourly_rate_ghs,
-       r.effective_from,
-       round(ds.applied_hourly_rate_ghs * ds.duration_minutes / 60.0, 2)
-FROM disputed_session AS ds
-JOIN student_rate AS r ON r.student_rate_id = ds.applied_student_rate_id
-ORDER BY step;
+SELECT h.step,
+       h.event,
+       to_char(h.moved_from AT TIME ZONE 'Africa/Accra', 'YYYY-MM-DD HH24:MI') AS moved_from,
+       to_char(h.slot_start AT TIME ZONE 'Africa/Accra', 'YYYY-MM-DD HH24:MI') AS slot,
+       h.duration_minutes,
+       h.requested_by,
+       h.reason,
+       h.recorded_by,
+       rif.hourly_rate_ghs                                                     AS rate_in_force_ghs,
+       rif.effective_from                                                      AS rate_effective_from,
+       h.session_status,
+       h.billed_rate_ghs,
+       h.charge_ghs
+FROM history AS h
+LEFT JOIN LATERAL (SELECT r.hourly_rate_ghs, r.effective_from
+                   FROM student_rate AS r
+                   WHERE r.student_id = h.student_id
+                     AND r.effective_from <= (h.slot_start AT TIME ZONE 'Africa/Accra')::date
+                   ORDER BY r.effective_from DESC
+                   LIMIT 1) AS rif ON true
+ORDER BY h.step;
 
 -- Q5 Kojo Mensah's hourly rate on 10 February 2025
 EXPLAIN (ANALYZE, BUFFERS)

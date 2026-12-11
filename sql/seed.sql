@@ -207,7 +207,14 @@ JOIN student st ON st.full_name = ss.student_name
 WHERE ss.progress_notes IS NOT NULL
 ORDER BY ss.tutoring_session_id;
 
--- 10. Id sequences
+-- 10. Excluded source rows, kept for the manager's decision
+INSERT INTO legacy_exclusion (source_file, source_key, source_row, reason, excluded_by)
+SELECT 'sessions.csv', r.session_id::text, to_jsonb(r), e.reason, 1
+FROM raw_brightpath.sessions AS r
+JOIN seed_excluded AS e ON e.session_id = r.session_id::integer
+ORDER BY r.session_id;
+
+-- 11. Id sequences
 SELECT setval(pg_get_serial_sequence('brightpath.staff_user',       'staff_user_id'),       (SELECT max(staff_user_id)       FROM staff_user)),
        setval(pg_get_serial_sequence('brightpath.tutor',            'tutor_id'),            (SELECT max(tutor_id)            FROM tutor)),
        setval(pg_get_serial_sequence('brightpath.subject',          'subject_id'),          (SELECT max(subject_id)          FROM subject)),
@@ -222,7 +229,7 @@ COMMIT;
 ANALYZE brightpath.staff_user, brightpath.tutor, brightpath.subject, brightpath.tutor_subject,
         brightpath.student, brightpath.guardian, brightpath.student_guardian, brightpath.student_rate,
         brightpath.tutoring_session, brightpath.session_reschedule, brightpath.session_participant,
-        brightpath.progress_note, brightpath.audit_log;
+        brightpath.progress_note, brightpath.legacy_exclusion, brightpath.audit_log;
 
 -- Row counts
 SELECT 'staff_user' AS table_name, count(*) AS rows FROM brightpath.staff_user
@@ -237,4 +244,5 @@ UNION ALL SELECT 'tutoring_session',    count(*) FROM brightpath.tutoring_sessio
 UNION ALL SELECT 'session_reschedule',  count(*) FROM brightpath.session_reschedule
 UNION ALL SELECT 'session_participant', count(*) FROM brightpath.session_participant
 UNION ALL SELECT 'progress_note',       count(*) FROM brightpath.progress_note
+UNION ALL SELECT 'legacy_exclusion',    count(*) FROM brightpath.legacy_exclusion
 UNION ALL SELECT 'audit_log',           count(*) FROM brightpath.audit_log;
