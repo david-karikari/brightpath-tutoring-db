@@ -1,6 +1,6 @@
 # Bright Path Tutoring Centre — Business Question Results
 
-The queries are in [`sql/business_questions.sql`](../sql/business_questions.sql), labelled **Q1–Q5**, followed by verification checks **V1–V5**. Every result below is copied from running that file against the production database.
+The queries are in [`sql/business_questions.sql`](../sql/business_questions.sql), labelled **Q1–Q5**. The verification checks **V1–V5** are in [`sql/tests/validate_business_questions.sql`](../sql/tests/validate_business_questions.sql). Every result below is copied from running these files against the production database.
 
 | Item | Value |
 |---|---|
@@ -153,6 +153,8 @@ The queries are in [`sql/business_questions.sql`](../sql/business_questions.sql)
 **Assumption:** the 2025-02-01 start date of the GHS 60 rate is assumed (AMB-03). The GHS 60 amount itself comes from the logged change (`old_rate` 60 → `new_rate` 70).
 
 ## Verification checks (V1–V5)
+
+Run with `psql -h localhost -U postgres -d brightpath_tutoring -f sql/tests/validate_business_questions.sql`.
 
 | Check | What it tests | Result |
 |---|---|---|
