@@ -5,3 +5,4 @@
 .DS_Store
 target/
 config/database.properties
+config/database-test.properties

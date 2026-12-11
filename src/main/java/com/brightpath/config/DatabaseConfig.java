@@ -39,7 +39,16 @@ public record DatabaseConfig(String url, String user, String password, long staf
                     + "app.staff-user-id in " + file + " or as environment variables (see "
                     + "config/database.properties.example)");
         }
-        return new DatabaseConfig(url, user, password, Long.parseLong(staffUserId));
+        return new DatabaseConfig(url, user, password, parseStaffUserId(staffUserId));
+    }
+
+    private static long parseStaffUserId(String value) {
+        try {
+            return Long.parseLong(value);
+        } catch (NumberFormatException e) {
+            throw new IllegalStateException("app.staff-user-id must be a staff user's numeric id, not '"
+                    + value + "'", e);
+        }
     }
 
     private static String setting(Properties properties, Map<String, String> environment,
