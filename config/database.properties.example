@@ -1,0 +1,9 @@
+# Copy to config/database.properties (ignored by Git) and fill in your values.
+# Environment variables override these: BRIGHTPATH_DB_URL, BRIGHTPATH_DB_USER,
+# BRIGHTPATH_DB_PASSWORD, BRIGHTPATH_STAFF_USER_ID.
+# Leave db.password empty to let the PostgreSQL driver read your pgpass file.
+db.url=jdbc:postgresql://localhost:5432/brightpath_tutoring
+db.user=postgres
+db.password=
+# Staff user recorded in the audit log for changes made by this application.
+app.staff-user-id=2
