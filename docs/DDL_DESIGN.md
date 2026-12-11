@@ -102,6 +102,7 @@ PostgreSQL does not index foreign keys automatically, so the important ones have
 | `guardian_email_unique`, `subject_name_unique` (unique, on `lower(...)`) | Uniqueness ignoring case. |
 | `progress_note_participant_idx` | A student's notes for a session. |
 | `audit_log_entity_idx`, `audit_log_changed_at_idx` | The history of one record; changes in a period. |
+| `student_full_name_idx` | Finding a student by name (Q4, Q5; front-desk lookups). Added after the performance analysis ([PERFORMANCE_ANALYSIS.md](PERFORMANCE_ANALYSIS.md)). |
 
 `student_rate_one_per_day` (`student_id`, `effective_from`) already serves "rate in force on a date", so `student_rate` needs no extra index.
 

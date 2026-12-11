@@ -218,6 +218,12 @@ SELECT setval(pg_get_serial_sequence('brightpath.staff_user',       'staff_user_
 
 COMMIT;
 
+-- Planner statistics for the new rows
+ANALYZE brightpath.staff_user, brightpath.tutor, brightpath.subject, brightpath.tutor_subject,
+        brightpath.student, brightpath.guardian, brightpath.student_guardian, brightpath.student_rate,
+        brightpath.tutoring_session, brightpath.session_reschedule, brightpath.session_participant,
+        brightpath.progress_note, brightpath.audit_log;
+
 -- Row counts
 SELECT 'staff_user' AS table_name, count(*) AS rows FROM brightpath.staff_user
 UNION ALL SELECT 'tutor',               count(*) FROM brightpath.tutor
