@@ -45,7 +45,7 @@ If Docker becomes a standard part of the environment, `DatabaseTestSupport` is t
 | Run by | Surefire, in `mvn test` | Failsafe, in `mvn verify` |
 | Database | None; JDBC objects are mocked | `brightpath_tutoring_test` |
 | Classes | `DatabaseConfigTest`, `TestDatabaseTest`, `ModelTest`, `JdbcSupportTest`, `StudentDaoImplTest`, `TutorDaoImplTest` | `StudentDaoIT`, `TutorDaoIT`, `RealTransactionIT` |
-| Count | 51 | 40 |
+| Count | 56 | 43 |
 
 Test support classes, in `src/test/java` only:
 - **`TestDatabase`:** loads the test database settings, and refuses any database whose name doesn't end in `_test`.
@@ -117,7 +117,7 @@ It uses tutors because the tutor table has no audit trigger. The tutor it create
 
 ## 5. What is covered
 
-### Unit tests (51)
+### Unit tests (56)
 - **`DatabaseConfigTest` (10):**
   - reads every setting from the file;
   - environment variables override the file;
@@ -129,30 +129,31 @@ It uses tutors because the tutor table has no audit trigger. The tutor it create
   - `toString` never shows the password.
 - **`TestDatabaseTest` (2):** the guard refuses `brightpath_tutoring` and accepts a `_test` database.
 - **`ModelTest` (11):** new models have no id and are active; equality covers every field, which the integration tests rely on to compare whole records.
-- **`JdbcSupportTest` (12):**
+- **`JdbcSupportTest` (14):**
   - a write runs in this order: auto-commit off, `set_config` with the staff user, the work, commit, close;
   - SQL and runtime failures are rolled back and rethrown unchanged;
   - a failed commit is rolled back;
   - a failed rollback doesn't hide the original error;
   - reads use no transaction and wrap errors with a description;
-  - SQLSTATE `23001` and `23503` count as "still referenced", while `23505`, `08006` and a missing state don't.
-- **`StudentDaoImplTest` (9), `TutorDaoImplTest` (7):**
+  - SQLSTATE `23001` and `23503` count as "still referenced", while `23505`, `08006` and a missing state don't;
+  - a `23503` on `audit_log_changed_by_fkey` (unknown staff user) does not count as "still referenced".
+- **`StudentDaoImplTest` (10), `TutorDaoImplTest` (9):**
   - a blank, empty or missing name, or an update without an id, is rejected before any connection is opened;
   - a foreign-key refusal on delete becomes `RecordInUseException`, keeps its cause and is rolled back;
   - other failures stay a plain `DataAccessException`;
-  - a connection failure is wrapped with a description.
+  - a connection failure on a read or a write is wrapped as a plain `DataAccessException`, keeping its cause.
 
-### Integration tests (40)
+### Integration tests (43)
 
-| | `StudentDaoIT` (20) | `TutorDaoIT` (18) |
+| | `StudentDaoIT` (22) | `TutorDaoIT` (19) |
 |---|---|---|
 | **Create** | Inserted and read back with the generated id. Stored inactive if created inactive. Audit entry written under the configured staff user. Blank name rejected and nothing inserted. Unknown staff user: the audit foreign key (`23503`) rolls back the insert. | With and without a staff user link. Blank name rejected and nothing inserted. Unknown staff user (`23503`) or one already linked to another tutor (`23505`): nothing inserted. |
 | **Retrieve** | By id. Unknown id gives an empty result. `findAll` returns every row, ordered by id. Empty table gives an empty list. | The same four cases. |
-| **Update** | Name and active flag saved. Audit entry written. Unknown id returns `false` and creates nothing. Blank name rejected, and the stored row is unchanged. A failed update (audit foreign key) is rolled back, and the stored row is unchanged. | Name, staff user and active flag saved. The staff user link can be cleared to NULL. Unknown id returns `false`. A unique violation (`23505`) leaves the stored row unchanged. |
-| **Delete** | A student with no history is removed, with an audit entry. Unknown id returns `false`. A student with a rate gets `RecordInUseException`, and the student and the rate are both kept. Guardian links are removed by the cascade, and the guardian is kept. | A tutor with no history is removed. Unknown id returns `false`. A tutor with a subject gets `RecordInUseException`, and the tutor and the link are both kept. |
+| **Update** | Name and active flag saved. Audit entry written. Unknown id returns `false` and creates nothing. Blank name rejected, and the stored row is unchanged. A failed update (audit foreign key) is rolled back, and the stored row is unchanged. | Name, staff user and active flag saved. The staff user link can be cleared to NULL. Unknown id returns `false`. Blank name rejected, and the stored row is unchanged. A unique violation (`23505`) leaves the stored row unchanged. |
+| **Delete** | A student with no history is removed, with an audit entry. Unknown id returns `false`. A student with a rate, or booked into a session, gets `RecordInUseException`, and the student and the rate or booking are kept. Under an unknown staff user, deleting a student with no history fails as a plain `DataAccessException` (not `RecordInUseException`), and the student is kept. Guardian links are removed by the cascade, and the guardian is kept. | A tutor with no history is removed. Unknown id returns `false`. A tutor with a subject gets `RecordInUseException`, and the tutor and the link are both kept. |
 | **Deactivate** | Marked inactive and kept. Unknown id returns `false`. | The same. |
 
-**`RealTransactionIT` (2):** a created tutor is committed and visible from another connection, then deleted. A failed create commits nothing.
+**`RealTransactionIT` (2):** a created tutor is committed and visible from another connection, then deleted. A failed create leaves nothing committed. That test cannot show that `rollback()` is called, because PostgreSQL discards a failed statement anyway; `JdbcSupportTest` checks the rollback call.
 
 ## 6. Running the tests
 
@@ -168,8 +169,8 @@ It uses tutors because the tutor table has no audit trigger. The tutor it create
 ./mvnw clean package
 ```
 
-- **`clean test`** runs the 51 unit tests. No database is needed.
-- **`clean verify`** runs the unit tests, builds the jar, runs the 40 integration tests and writes the coverage report to `target/site/jacoco/index.html`.
+- **`clean test`** runs the 56 unit tests. No database is needed.
+- **`clean verify`** runs the unit tests, builds the jar, runs the 43 integration tests and writes the coverage report to `target/site/jacoco/index.html`.
 - **`clean package`** runs the unit tests and builds `target/brightpath-jdbc-1.0.0.jar`.
 
 ## 7. Results
@@ -178,10 +179,10 @@ Run on Windows 11 with OpenJDK 25.0.5, Maven 3.9.16 (wrapper) and PostgreSQL 18.
 
 | Command | Total | Passed | Failed | Skipped |
 |---|---|---|---|---|
-| `./mvnw clean test` (unit) | 51 | 51 | 0 | 0 |
-| `./mvnw clean verify`: unit | 51 | 51 | 0 | 0 |
-| `./mvnw clean verify`: integration | 40 | 40 | 0 | 0 |
-| `./mvnw clean verify` with random ordering, two runs | 91 each | 91 each | 0 | 0 |
+| `./mvnw clean test` (unit) | 56 | 56 | 0 | 0 |
+| `./mvnw clean verify`: unit | 56 | 56 | 0 | 0 |
+| `./mvnw clean verify`: integration | 43 | 43 | 0 | 0 |
+| `./mvnw clean verify` with random ordering, two runs (before eight tests were added in the independent verification) | 91 each | 91 each | 0 | 0 |
 
 `clean verify` and `clean package` both ended in `BUILD SUCCESS` and produced `target/brightpath-jdbc-1.0.0.jar`.
 

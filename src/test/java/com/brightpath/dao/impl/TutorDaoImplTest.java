@@ -56,6 +56,27 @@ class TutorDaoImplTest {
     }
 
     @Test
+    void updateRejectsABlankNameWithoutTouchingTheDatabase() {
+        TutorDaoImpl tutors = new TutorDaoImpl(connections, 1);
+
+        assertThrows(IllegalArgumentException.class, () -> tutors.update(new Tutor(5L, " ", null, true)));
+
+        verifyNoInteractions(connections);
+    }
+
+    @Test
+    void connectionFailureOnWriteIsReportedAsDataAccessException() throws SQLException {
+        SQLException refused = new SQLException("connection refused", "08001");
+        when(connections.getConnection()).thenThrow(refused);
+
+        DataAccessException thrown = assertThrows(DataAccessException.class,
+                () -> new TutorDaoImpl(connections, 1).create(new Tutor("Ms Bonsu")));
+
+        assertEquals(DataAccessException.class, thrown.getClass(), "must not be reported as RecordInUseException");
+        assertSame(refused, thrown.getCause());
+    }
+
+    @Test
     void deleteRefusedByAForeignKeyBecomesRecordInUseException() throws SQLException {
         SQLException refusal = new SQLException("violates foreign key constraint", "23503");
         givenDeleteFailsWith(refusal);

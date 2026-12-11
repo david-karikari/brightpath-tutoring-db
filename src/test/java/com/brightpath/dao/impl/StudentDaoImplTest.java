@@ -101,6 +101,18 @@ class StudentDaoImplTest {
         assertEquals("Failed to find student 5", thrown.getMessage());
     }
 
+    @Test
+    void connectionFailureOnWriteIsReportedAsDataAccessException() throws SQLException {
+        SQLException refused = new SQLException("connection refused", "08001");
+        when(connections.getConnection()).thenThrow(refused);
+
+        DataAccessException thrown = assertThrows(DataAccessException.class,
+                () -> new StudentDaoImpl(connections, 1).create(new Student("Esi Quaye")));
+
+        assertEquals(DataAccessException.class, thrown.getClass(), "must not be reported as RecordInUseException");
+        assertSame(refused, thrown.getCause());
+    }
+
     private void givenDeleteFailsWith(SQLException failure) throws SQLException {
         when(connections.getConnection()).thenReturn(connection);
         when(connection.prepareStatement(anyString())).thenReturn(statement);

@@ -20,6 +20,8 @@ import java.sql.SQLException;
  *
  * <p>It only changes the records it creates itself, and deletes them at the end.
  * The seeded records are only read, apart from one delete attempt that the database refuses.
+ * Each run still leaves four permanent {@code audit_log} entries for the student it creates
+ * (insert, update, deactivate and delete), because the audit log can never be changed.
  */
 public final class Main {
 

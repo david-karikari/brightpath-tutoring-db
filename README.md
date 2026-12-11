@@ -16,11 +16,10 @@ The original starter material is kept unchanged below ([Lab starter material](#l
 | Design rationale and the improvement beyond the brief | [`docs/DESIGN_RATIONALE.md`](docs/DESIGN_RATIONALE.md) |
 | Schema (DDL) | [`sql/schema.sql`](sql/schema.sql), [`docs/DDL_DESIGN.md`](docs/DDL_DESIGN.md) |
 | Seed data migrated from the CSVs | [`sql/seed.sql`](sql/seed.sql), [`docs/SEED_DATA.md`](docs/SEED_DATA.md) |
-| Business-question SQL and results | [`sql/business_questions.sql`](sql/business_questions.sql), [`docs/BUSINESS_QUESTIONS_RESULTS.md`](docs/BUSINESS_QUESTIONS_RESULTS.md) |
+| Business-question SQL and results | [`sql/business_questions.sql`](sql/business_questions.sql), [`docs/BUSINESS_QUESTIONS_RESULTS.md`](docs/BUSINESS_QUESTIONS_RESULTS.md); checks in [`sql/tests/validate_business_questions.sql`](sql/tests/validate_business_questions.sql) |
 | JDBC data-access layer and demo | [`src/main/java`](src/main/java), [`docs/JDBC_IMPLEMENTATION.md`](docs/JDBC_IMPLEMENTATION.md) |
 | Tests | [`src/test/java`](src/test/java), [`sql/tests/`](sql/tests), [`docs/TESTING.md`](docs/TESTING.md) |
 | Performance analysis | [`docs/PERFORMANCE_ANALYSIS.md`](docs/PERFORMANCE_ANALYSIS.md), [`sql/performance_indexes.sql`](sql/performance_indexes.sql), [`sql/performance/`](sql/performance) |
-| Final audit | [`docs/FINAL_PROJECT_AUDIT.md`](docs/FINAL_PROJECT_AUDIT.md), [`docs/REQUIREMENTS_TRACEABILITY.md`](docs/REQUIREMENTS_TRACEABILITY.md) |
 
 ## Building the database
 
@@ -65,12 +64,17 @@ psql -h localhost -U postgres -d brightpath_tutoring -f sql/tests/validate_schem
 psql -h localhost -U postgres -d brightpath_tutoring -f sql/business_questions.sql
 ```
 
+```powershell
+psql -h localhost -U postgres -d brightpath_tutoring -f sql/tests/validate_business_questions.sql
+```
+
 What to expect:
 - **`validate_seed.sql`:** every row should say PASS.
   - Run it straight after the seed. Check 36 expects every audit entry to come from the import.
   - Each run of the Java demo adds four permanent audit entries, and the audit log cannot be edited. Check 36 then reports FAIL.
 - **`validate_schema_rejections.sql`:** every one of its 55 invalid changes should end in the error named in the file.
 - **`business_questions.sql`:** prints the answers recorded in `docs/BUSINESS_QUESTIONS_RESULTS.md`.
+- **`validate_business_questions.sql`:** checks V1–V5 on the data behind the answers; each check states its expected result.
 
 **Existing database:** if `brightpath_tutoring` was built before the performance work, apply [`sql/performance_indexes.sql`](sql/performance_indexes.sql) once. A new build already includes it.
 

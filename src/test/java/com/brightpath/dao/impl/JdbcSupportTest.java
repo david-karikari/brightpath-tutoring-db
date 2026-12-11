@@ -10,6 +10,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.postgresql.util.PSQLException;
+import org.postgresql.util.ServerErrorMessage;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -153,5 +155,16 @@ class JdbcSupportTest {
             "null, false"})
     void recognisesOnlyForeignKeyRefusalsAsStillReferenced(String sqlState, boolean expected) {
         assertEquals(expected, JdbcSupport.isStillReferenced(new SQLException("failure", sqlState)));
+    }
+
+    @ParameterizedTest(name = "23503 on {0} -> still referenced: {1}")
+    @CsvSource({
+            "session_participant_student_id_fkey, true",  // the row really is referenced
+            "audit_log_changed_by_fkey, false"})          // the configured staff user does not exist
+    void aForeignKeyFailureFromTheAuditActorIsNotTreatedAsHistory(String constraint, boolean expected) {
+        PSQLException failure = new PSQLException(new ServerErrorMessage(
+                "SERROR\0C23503\0Mviolates foreign key constraint\0n" + constraint + "\0"));
+
+        assertEquals(expected, JdbcSupport.isStillReferenced(failure));
     }
 }
