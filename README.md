@@ -5,7 +5,7 @@ A PostgreSQL database for Bright Path Tutoring Centre, migrated from the supplie
 - a JDBC data-access layer for students and tutors, with JUnit tests;
 - a performance analysis.
 
-The original starter material is kept unchanged below ([Lab starter material](#lab-starter-material)).
+The original starter README is kept unchanged in [`docs/LAB_STARTER.md`](docs/LAB_STARTER.md).
 
 ## Where to find each deliverable
 
@@ -25,7 +25,7 @@ The original starter material is kept unchanged below ([Lab starter material](#l
 
 **Requirements:** PostgreSQL 17 or later, with `psql` on the PATH. The commands below connect as `postgres` on `localhost:5432`.
 
-**Passwords:** no password is stored in this repository. Supply yours through psql's prompt or your pgpass file.
+**Passwords:** no password is stored in this repository. Supply yours through psql's prompt or your pgpass file. If you used the lab's suggested Docker container ([`docs/LAB_STARTER.md`](docs/LAB_STARTER.md)), the password is the one you gave it (`lab` in the brief); the commands are the same.
 
 Run each command from the project folder:
 
@@ -57,6 +57,10 @@ psql -h localhost -U postgres -d brightpath_tutoring -f sql/tests/validate_seed.
 ```
 
 ```powershell
+psql -h localhost -U postgres -d brightpath_tutoring -v ON_ERROR_STOP=1 -f sql/tests/validate_schema.sql
+```
+
+```powershell
 psql -h localhost -U postgres -d brightpath_tutoring -f sql/tests/validate_schema_rejections.sql
 ```
 
@@ -69,25 +73,30 @@ psql -h localhost -U postgres -d brightpath_tutoring -f sql/tests/validate_busin
 ```
 
 What to expect:
-- **`validate_seed.sql`:** every row should say PASS.
-  - Run it straight after the seed. Check 36 expects every audit entry to come from the import.
-  - Each run of the Java demo adds six permanent audit entries, and the audit log cannot be edited. Check 36 then reports FAIL.
-  - Check 40 expects every progress note to have an audit entry. On a database built before the notes audit and then upgraded with `sql/upgrade_reporting_and_audit.sql`, it reports FAIL for the 20 notes loaded earlier.
-- **`validate_schema_rejections.sql`:** every one of its 59 invalid changes should end in the error named in the file.
+- **`validate_schema.sql`:** ends with `18 of 18 checks passed`. A result that differs from its expected value stops the file with an error naming the test (constraint `result_matches_expected`).
+- **`validate_seed.sql`:** every row should say PASS (40 of 40), also after the Java demo has run and on an upgraded database.
+  - Check 36 looks only at the audit entries written by the seed's own transaction, so later changes by other staff users don't affect it.
+  - Check 40 requires an audit entry for every progress note. The 20 migrated notes are excused only on a database seeded before the notes audit existed, where the audit could not have recorded them.
+- **`validate_schema_rejections.sql`:** every one of its 66 invalid changes should end in the error named in the file.
 - **`business_questions.sql`:** prints the answers recorded in `docs/BUSINESS_QUESTIONS_RESULTS.md`.
 - **`validate_business_questions.sql`:** checks V1–V8 on the data behind the answers; each check states its expected result, and V6–V8 print PASS or FAIL.
 
-**Existing database:** a new build already includes everything below. For a database built earlier, apply once:
-- [`sql/performance_indexes.sql`](sql/performance_indexes.sql) if it was built before the performance work;
-- [`sql/upgrade_reporting_and_audit.sql`](sql/upgrade_reporting_and_audit.sql) if it was built before the `monthly_tutor_summary` view existed. It adds the view, the `legacy_exclusion` table and the progress-note audit. It is safe to run more than once;
-- [`sql/upgrade_nonblank_names.sql`](sql/upgrade_nonblank_names.sql) if it was built before blank student and tutor names were refused. It first lists any blank names (expected: none) and changes no rows; if one exists, the constraint is not added and the name must be corrected first. It is safe to run more than once;
-- [`sql/upgrade_legacy_import_guard.sql`](sql/upgrade_legacy_import_guard.sql) if it was built before the legacy-import exception was limited to the SYSTEM import user. It replaces one trigger function, changes no rows, and is safe to run more than once.
+**Existing database:** a new build already includes everything. To bring a database built earlier up to date, run one file:
 
-**Monthly report:** `SELECT * FROM brightpath.monthly_tutor_summary ORDER BY month, revenue_ghs DESC;` gives sessions, hours, attendance and revenue per tutor per month.
+```powershell
+psql -h localhost -U postgres -d brightpath_tutoring -v ON_ERROR_STOP=1 -f sql/upgrade.sql
+```
+
+- It runs every upgrade script in [`sql/`](sql) in the order they were written. Each is safe to run more than once and changes no business rows, so the file works on a database of any age; on a new build it changes nothing.
+- Scripts that add a rule first list any rows that would break it (expected: none). If one exists, that rule is not added, the run stops, and the row must be corrected by hand.
+- It ends with `Upgrade complete: 21 of 21 objects present`. Then run the checks above.
+- An upgraded database and a new build give identical schemas (`pg_dump -s`), checked from the oldest committed schema.
+
+**Monthly report:** `SELECT * FROM brightpath.monthly_tutor_summary ORDER BY month, revenue_ghs DESC;` gives sessions, hours, attendance and revenue per tutor per month. The Java demo prints February 2025 through `MonthlyTutorSummaryDao`.
 
 ## Running the Java demo and tests
 
-**Requirements:** JDK 21 or later. Maven is not needed, because the wrapper (`mvnw`) downloads it.
+**Requirements:** JDK 21 or later. Maven is not needed: the Maven wrapper is committed (`mvnw`, `mvnw.cmd`, `.mvn/wrapper/maven-wrapper.properties`, wrapper 3.3.4). On its first run it downloads Maven 3.9.16 from Maven Central, so that run needs internet access; later runs use the cached copy.
 
 1. Create your local configuration:
 
@@ -106,53 +115,23 @@ What to expect:
 
    It creates, reads, updates, deactivates and deletes a new student and a new tutor. It then shows the database refusing to delete records that have history.
 
-3. **Tests:** to run them, create the test database first (see [`docs/TESTING.md`](docs/TESTING.md)):
+3. **Tests:** the integration tests use a separate, empty database, `brightpath_tutoring_test`. Create it (the script drops and rebuilds only that database) and its configuration:
+
+   ```powershell
+   psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f sql/tests/create_test_database.sql
+   ```
+
+   ```powershell
+   Copy-Item config/database-test.properties.example config/database-test.properties
+   ```
+
+   Then run every test:
 
    ```powershell
    ./mvnw clean verify
    ```
 
-   This runs the unit tests and the database integration tests.
+   - This runs 71 unit tests and 47 database integration tests.
+   - The tests refuse any database whose name does not end in `_test`. Without the test configuration, the integration tests are skipped, not failed.
+   - More detail: [`docs/TESTING.md`](docs/TESTING.md).
 
----
-
-## Lab starter material
-
-Starter materials for the **Database Fundamentals** applied lab. Read the lab brief
-alongside these files; it explains the business and how your work is assessed.
-There is no starter code: you design and build the database from the brief.
-
-## What you are given
-
-- `data/sessions.csv`, `data/rate_changes.csv`, `data/tutors.csv`: today's records.
-- `BUSINESS_QUESTIONS.md`: the questions your database and SQL must answer, and the
-  rule it must enforce. Your schema and queries are checked against it.
-
-The files are exports from how the business keeps its records today. They are messy
-on purpose. Read them before you design anything: they show what goes wrong when the
-data lives this way.
-
-## Setting up PostgreSQL
-
-The lab uses **PostgreSQL**. The quickest setup is Docker:
-
-```bash
-docker run --name labdb -e POSTGRES_PASSWORD=lab -p 5432:5432 -d postgres:17
-```
-
-Then connect with any client (psql, IntelliJ's database tool, DBeaver) to
-`localhost:5432`, user `postgres`, password `lab`. Load the CSV files with your
-client's import tool or with `\copy` in psql.
-
-## What you hand in
-
-See the lab brief for the full list. In short:
-
-1. **MODEL.md**, committed before you write any schema: your draft ERD and your
-   ambiguity log. Your reviewer reads it, and when it was committed, in the live review.
-2. Your schema (DDL) and seed-data scripts. Your constraints must make a double-booked tutor impossible.
-3. Your SQL answers to every question in `BUSINESS_QUESTIONS.md`, each with a one-line note.
-4. A Java data-access layer over JDBC for two of your entities, with full create, read,
-   update and delete and a small runnable demo. Every query must use parameters: never
-   build SQL by pasting values into a string.
-5. Your design rationale and one improvement beyond the brief.

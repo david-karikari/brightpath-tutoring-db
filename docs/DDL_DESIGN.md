@@ -17,12 +17,13 @@ Start psql in the project folder, connected to `brightpath_tutoring`.
 1. **Build the schema.** `\i sql/schema.sql`
    - It runs as one transaction: if anything fails, nothing is created.
    - Run it once. A second run stops at `CREATE SCHEMA brightpath`, because the schema already exists.
-2. **Test what is allowed.** `\i sql/tests/validate_schema.sql`
-   - Tests A01–A16. Each test has an `-- Expected:` line, and its `SELECT` prints the actual value to compare.
+2. **Test what is allowed.** `\set ON_ERROR_STOP on` then `\i sql/tests/validate_schema.sql`, so a failing check stops at its own error instead of being followed by "current transaction is aborted" errors
+   - Tests A01–A18. Each test has an `-- Expected:` line and records its expected and actual value in a temporary table, `check_result`. A CHECK on that table (`result_matches_expected`) refuses any row whose values differ, so a failing test stops the file with an error such as `Failing row contains (A06, 3, 2)`. Plain SQL, no `DO` blocks.
+   - It ends by listing all 18 results and `18 of 18 checks passed`.
    - The file ends in `ROLLBACK`, so no test data is kept.
 3. **Test what is refused.** `\i sql/tests/validate_schema_rejections.sql`
    - It uses the migrated legacy data (`sql/seed.sql`, added in the seed-data branch), so run the seed first.
-   - Tests R01–R59. Each test is a `BEGIN … ROLLBACK` block. It passes when psql prints the error named on its `-- Expected error:` line. psql carries on to the next test, and nothing is saved.
+   - Tests R01–R66. Each test is a `BEGIN … ROLLBACK` block. It passes when psql prints the error named on its `-- Expected error:` line. psql carries on to the next test, and nothing is saved.
 
 All SQL files are plain statements: no `DO` blocks and no helper functions. The only functions are the schema's own: the trigger functions that enforce the rules, and `session_slot`, which the double-booking exclusion constraint uses to turn a start and duration into a time range.
 
@@ -120,7 +121,7 @@ CONSTRAINT tutoring_session_no_tutor_overlap EXCLUDE USING gist (
 - **Reschedules are checked too.** A reschedule moves the session row itself, so the new slot is checked by the same constraint.
 - **Simultaneous bookings are safe.** The constraint also sees other transactions' uncommitted rows. During development, two connections booking the same tutor at once were tested: the second was rejected.
 - **Why `session_slot` exists.** An index may only use IMMUTABLE expressions. PostgreSQL treats `timestamptz + interval` as time-zone dependent, because adding days or months is. `session_slot` only adds minutes, which never depend on the time zone, so it can be declared IMMUTABLE (§6.8).
-- **Student double-booking is not enforced** (AMB-21).
+- **Student double-booking is refused too** (from revision 5, AMB-21 revised). A trigger check, not a constraint, because a participation row does not hold the session's time: see §16.
 
 ## 6. Preserving historical billing rates
 
@@ -185,7 +186,7 @@ The final argument, `true`, limits the setting to the current transaction.
 ## 9. Audit structures
 
 - **What is recorded.**
-  - **Tables covered:** ten tables — `student`, `guardian`, `student_guardian`, `tutor_subject`, `student_rate`, `tutoring_session`, `session_participant`, `session_reschedule`, and from revision 3 `progress_note` and `legacy_exclusion`.
+  - **Tables covered:** thirteen tables, every one except `audit_log` itself — `student`, `guardian`, `student_guardian`, `tutor_subject`, `student_rate`, `tutoring_session`, `session_participant`, `session_reschedule`, from revision 3 `progress_note` and `legacy_exclusion`, and from revision 5 `tutor`, `subject` and `staff_user`.
   - **One entry per change.** Each insert, update or delete writes one `audit_log` row.
   - **Contents of an entry:** the table, the row's key (for example `{"student_id": 3}`), the action, the row before and after (as `jsonb`), the staff user, and the time.
   - **Updates that change nothing are skipped.**
@@ -208,7 +209,8 @@ These are physical choices or interpretations. No entity, attribute or relations
 ## 11. Limitations
 
 - **A superuser can bypass the rules.** `postgres` can disable triggers. Full protection needs an application login role without that power (U6).
-- **Unaudited tables.** `tutor`, `subject` and `staff_user` are not audited (U5). `progress_note` is audited from revision 3.
+- **The acting staff user is trusted, not authenticated.** The audit actor and the SYSTEM-only legacy-import exception both read `brightpath.staff_user_id`, which the client sets. A client can name any staff user, including `legacy.import` (checked in a rolled-back transaction). Binding staff users to database login roles, or writing through `SECURITY DEFINER` functions that look the user up from the login, would close this (U6).
+- **Every table is audited** from revision 5 (U5). Before, `tutor`, `subject` and `staff_user` were not.
 - **Rate corrections leave past bills alone.** Correcting a rate after billing does not change existing bills (by design, HR-09). Whether past bills should then be reviewed is a business process.
 - **Incomplete records are allowed.** A student may have no rate or no guardian (§15). Marking such a student ATTENDED fails.
 - **No format checks.** Phone numbers and emails are not checked for format.
@@ -221,8 +223,8 @@ The tests are in two plain SQL files. Both were run against `brightpath_tutoring
 
 | File | What it tests | Result |
 |---|---|---|
-| `validate_schema.sql` | 15 allowed actions and checks on structure, billing, reschedules and the audit log | **15 of 15** printed the expected value |
-| `validate_schema_rejections.sql` | 59 actions that must be refused, each with its expected error | **59 of 59** refused with the expected error |
+| `validate_schema.sql` | 18 allowed actions and checks on structure, billing, reschedules and the audit log; self-checking (a wrong value stops the file) | **18 of 18 checks passed** |
+| `validate_schema_rejections.sql` | 66 actions that must be refused, each with its expected error | **66 of 66** refused with the expected error (each error compared with its test's `-- Expected error:` line) |
 
 The tests cover:
 
@@ -254,7 +256,7 @@ The tests cover:
 
 ## 13. Unresolved decisions
 
-The DDL follows the **proposed** answers in MODEL.md §14.2. Each is adopted and built; the business facts behind them await the centre manager's confirmation (terms: MODEL.md §17.1):
+The DDL follows the **proposed** answers in MODEL.md §14.2. Each is adopted and built, and **awaits the centre manager's confirmation**: building a decision does not confirm it. MODEL.md §17.3 uses the same status (terms: MODEL.md §17.1):
 
 | Open item | What the DDL does now | What would change |
 |---|---|---|
@@ -269,22 +271,22 @@ The DDL follows the **proposed** answers in MODEL.md §14.2. Each is adopted and
 | AMB-13: staff users as actors, audited tables | Audit triggers; staff user required. | Triggers. |
 | AMB-15 / 18: each student pays their own rate; no-shows not billed | Billed rate only for ATTENDED. | Constraint and trigger. |
 | AMB-16: no deletes where history exists | RESTRICT foreign keys plus delete triggers. | Triggers. |
-| AMB-17: session status separate from attendance | Two status columns. | Columns. |
+| AMB-17: session status separate from attendance; a no-show is not a delivered session | Two status columns. | Columns, and Q1 (a no-show counted as delivered adds Bonsu +3, Adjei +1). |
 | AMB-30: a withdrawal frees a place | Capacity count ignores WITHDRAWN. | `session_participant_rules` |
-| Java DAO entities | Not affected. | — |
+| Java DAO entities (decided, no business input needed) | Not affected. | — |
 
 New questions from this task:
 
 - **U1.** Should a corrected time be distinguishable from a real reschedule?
-- **U2.** Should student double-booking be blocked (AMB-21 says no)?
+- **U2.** Should student double-booking be blocked (AMB-21 says no)? *Resolved in revision 5: blocked (§16).*
 - **U3.** Can a CANCELLED session be brought back or rescheduled? Currently it can be brought back (if its slot is free) but cannot be rescheduled.
 - **U4.** May a group session with students change tutor or subject? Currently it may, subject to the qualification and overlap rules.
-- **U5.** Should `tutor`, `subject` and `staff_user` changes be audited? (`progress_note` is audited from revision 3.)
+- **U5.** Should `tutor`, `subject` and `staff_user` changes be audited? (`progress_note` is audited from revision 3.) *Resolved in revision 5: audited (§16).*
 - **U6.** Which database login roles and permissions should the application use?
 
 ## 14. Revision 3 additions
 
-Added after the rubric assessment. A new build gets them from `sql/schema.sql` and `sql/seed.sql`; an existing database gets them from [`sql/upgrade_reporting_and_audit.sql`](../sql/upgrade_reporting_and_audit.sql), which is safe to run more than once.
+Added after the rubric assessment. A new build gets them from `sql/schema.sql` and `sql/seed.sql`; an existing database gets them from [`sql/upgrade_reporting_and_audit.sql`](../sql/upgrade_reporting_and_audit.sql), which is safe to run more than once. Every upgrade script in this and the following sections is run, in order, by [`sql/upgrade.sql`](../sql/upgrade.sql), the single entry point for an existing database.
 
 | Object | What it is | Why |
 |---|---|---|
@@ -315,10 +317,46 @@ An existing database gets them from [`sql/upgrade_nonblank_names.sql`](../sql/up
 
 | Object | Change | Why |
 |---|---|---|
-| `tutoring_session_rules()` | The exception that allows a session on an UNVERIFIED tutor–subject pair now needs both `brightpath.legacy_import = 'on'` **and** a staff user with role SYSTEM | Before, any client could switch the setting on and skip the confirmed-only rule (DR-17). Loading old data is the only reason for the exception, and that is done by the seed's `legacy.import` user. |
+| `tutoring_session_rules()` | The exception that allows a session on an UNVERIFIED tutor–subject pair now needs both `brightpath.legacy_import = 'on'` **and** a staff user with role SYSTEM | Before, any client could switch the setting on and skip the confirmed-only rule (DR-17). Loading old data is the only reason for the exception, and that is done by the seed's `legacy.import` user. The staff user is taken from a setting the client controls, so this stops a mistaken use, not a client that sets the import user's id itself (§11, U6). |
 
 An existing database gets it from [`sql/upgrade_legacy_import_guard.sql`](../sql/upgrade_legacy_import_guard.sql), which replaces the function and changes no rows.
 
 **Tests:** A05 now books its legacy session as a SYSTEM test user. R59: the centre manager with the setting on is refused.
 
 **`validate_business_questions.sql`:** V6 and V7 now print PASS or FAIL, V6 uses a full join, and V8 checks the view's hours, cancellations, still-scheduled sessions and no-shows.
+
+## 16. Revision 5 additions
+
+| Object | What it is | Why |
+|---|---|---|
+| `student_no_overlap(student, session)` | Refuses the change if the student is in another active (SCHEDULED or HELD) session whose slot overlaps this one. Withdrawn participants do not count. It first locks the student row (`FOR NO KEY UPDATE`) | AMB-21 (U2). With group sessions a student could be booked with two tutors at once. The lock makes two simultaneous bookings for the same student wait for each other, so both cannot pass |
+| `session_participant_no_overlap` | AFTER INSERT or UPDATE of the student, session or attendance status on `session_participant` | Booking, moving or re-activating a participant |
+| `tutoring_session_no_student_overlap` | AFTER UPDATE of the start, duration or status on `tutoring_session`; checks each non-withdrawn participant | A reschedule, a longer session, or bringing back a cancelled session |
+| `tutor_audit`, `subject_audit`, `staff_user_audit` | The standard audit trigger on the three remaining tables | U5: a renamed tutor, a deactivated subject or a new staff user is now recorded with who and when |
+
+**Why a trigger and not an exclusion constraint:** the tutor rule is a constraint because the tutor and the slot are on the same row. A student's bookings are in `session_participant`, which has no time; copying the time onto it would duplicate data that a reschedule must then keep in step. The trigger reads the time from the session instead.
+
+**Bootstrapping the audit of `staff_user`:** the first staff user has no one else to act as, so `sql/seed.sql` sets `brightpath.staff_user_id` to `1` before inserting it and the import user records its own creation. The synthetic data script and the test fixtures do the same.
+
+An existing database gets these from [`sql/upgrade_student_no_overlap.sql`](../sql/upgrade_student_no_overlap.sql), which first lists any existing student overlaps (expected: none), and [`sql/upgrade_audit_reference_tables.sql`](../sql/upgrade_audit_reference_tables.sql). Neither changes a row, and both are safe to run more than once.
+
+**Tests:**
+- `validate_schema.sql` A17: one student back to back with two tutors, and in a slot freed by a cancellation, is accepted. A18: staff user, tutor and subject changes are recorded.
+- `validate_schema_rejections.sql` R60: a second tutor at an overlapping time. R61: a reschedule onto a time the student is busy. R62: bringing back a cancelled session after the student was booked elsewhere. All are refused.
+- Checked 2026-12-11: a fresh build and a revision 4 build upgraded with both scripts (each run twice) give identical schemas (`pg_dump -s`). On both, 40 of 40 seed checks pass, 62 of 62 rejections fail with the expected error, and the business-question answers and V1–V8 are unchanged. `brightpath_tutoring` and `brightpath_tutoring_test` were upgraded with no row changes and no student overlaps.
+
+### Blank names refused on the remaining tables
+
+| Object | What it is | Why |
+|---|---|---|
+| `guardian_full_name_not_blank`, `subject_name_not_blank`, `staff_user_username_not_blank`, `staff_user_full_name_not_blank` | The same `CHECK (btrim(..., E' \t\r\n') <> '')` as on `student` and `tutor` (§15) | Every name or login in the schema now refuses an empty or whitespace-only value, not only students' and tutors' |
+
+An existing database gets them from [`sql/upgrade_nonblank_reference_names.sql`](../sql/upgrade_nonblank_reference_names.sql). It first lists any blank names, then adds the constraints in one transaction, and never edits a row.
+
+**Tests:** `validate_schema_rejections.sql` R63: a blank guardian name. R64: a subject renamed to an empty name. R65: a staff username that is a tab. R66: a blank staff full name.
+
+**Checked 2026-12-12:**
+- A fresh build and a revision 5 build upgraded with the script (run twice) give identical schemas (`pg_dump -s`).
+- On both: 40 of 40 seed checks pass, 18 of 18 schema checks pass, and 66 of 66 rejections fail with their expected error.
+- The business answers are unchanged.
+- `brightpath_tutoring` and `brightpath_tutoring_test` were upgraded: no blank names were found and no row changed.

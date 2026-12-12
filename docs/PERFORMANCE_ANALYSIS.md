@@ -170,7 +170,7 @@ The query takes about 0.2 ms; the rest is connecting. That includes:
   - So they are deliberately left unindexed.
 - **Existing indexes:** every one has a documented query pattern (DDL_DESIGN §4.2). `pg_stat_user_indexes` on the real database shows almost no use, but only because tables this small are cheaper to scan directly. That isn't evidence that any index is redundant, so none was removed.
 - **Subject lookup in Q4:** `subject.subject_name = 'Science'` cannot use `subject_name_unique`, which indexes `lower(subject_name)`. The table has 12 rows, so no change.
-- **Q3 output size:** Q3 returns every student, with a `slipping` flag. At 4,000 students that means sorting and returning 4,000 rows to show the few who are slipping. It was not changed, because the approved results list every student with their counts.
+- **Q3 output size:** when this was measured, Q3 returned every student with a `slipping` flag, so 4,000 students meant sorting and returning 4,000 rows. It was not changed then. Q3 has since been changed (revision 4) to return only the students with two or more misses, so this no longer applies.
 
 ## 5. Changes made
 
@@ -223,7 +223,7 @@ The migration was run on `brightpath_tutoring`, on the test database and on the 
 | Business questions Q1–Q5 and checks V1–V5 on `brightpath_tutoring` | Output **byte-for-byte identical** before and after the migration (compared with `diff`) |
 | Data and rules on `brightpath_tutoring` | The same 118 constraints and 23 triggers; `tutoring_session` and `session_participant` contents identical (MD5 of all rows); audit log still 152 entries |
 | `sql/tests/validate_schema_rejections.sql` | 55 of 55 invalid changes still rejected |
-| `sql/tests/validate_seed.sql` on `brightpath_tutoring` | 37 PASS, 1 FAIL. Check 36 expects no audit entries from anyone but the import, and finds 28: the JDBC demonstration runs from Task 7, recorded under `centre.manager`. The audit log is append-only, so these are permanent. The count was 152 before and after this task. It reflects the database's history, not the migration. |
+| `sql/tests/validate_seed.sql` on `brightpath_tutoring` | 37 PASS, 1 FAIL. Check 36 expects no audit entries from anyone but the import, and finds 28: the JDBC demonstration runs from Task 7, recorded under `centre.manager`. The audit log is append-only, so these are permanent. The count was 152 before and after this task. It reflects the database's history, not the migration. (Check 36 has since been narrowed to the seed's own transaction, so it now passes after demo runs.) |
 | Fresh build in a throwaway database: `schema.sql`, `load_raw_csv.sql`, `seed.sql` | All ran cleanly once `raw_brightpath` existed. On an empty database `load_raw_csv.sql` stopped at its first line, `DROP SCHEMA` without `IF EXISTS`; this was later fixed by adding `IF EXISTS`. `validate_seed.sql` gave 38 of 38 PASS. All 15 `validate_schema.sql` values matched. 55 of 55 rejections. Statistics present straight after seeding. Business-question output identical to production. The database was then dropped. |
 | JUnit: `./mvnw clean verify` | 51 of 51 unit tests and 40 of 40 integration tests passed; `BUILD SUCCESS`; jar built |
 | JDBC application | `Main` ran to "Finished." against the synthetic database, so the real audit log got no new demonstration entries |

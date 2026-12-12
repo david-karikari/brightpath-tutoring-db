@@ -70,7 +70,7 @@ public class StudentDaoImpl implements StudentDao {
             student.setId(id);
             return student;
         } catch (SQLException e) {
-            throw new DataAccessException("Failed to create student " + student.getFullName(), e);
+            throw JdbcSupport.failure("Failed to create student " + student.getFullName(), e);
         }
     }
 
@@ -116,7 +116,7 @@ public class StudentDaoImpl implements StudentDao {
                 }
             });
         } catch (SQLException e) {
-            throw new DataAccessException("Failed to update student " + student.getId(), e);
+            throw JdbcSupport.failure("Failed to update student " + student.getId(), e);
         }
     }
 
@@ -134,7 +134,7 @@ public class StudentDaoImpl implements StudentDao {
                 throw new RecordInUseException("Student " + id + " has rates, sessions or other history "
                         + "and cannot be deleted; deactivate the student instead", e);
             }
-            throw new DataAccessException("Failed to delete student " + id, e);
+            throw JdbcSupport.failure("Failed to delete student " + id, e);
         }
     }
 
@@ -148,7 +148,7 @@ public class StudentDaoImpl implements StudentDao {
                 }
             });
         } catch (SQLException e) {
-            throw new DataAccessException("Failed to deactivate student " + id, e);
+            throw JdbcSupport.failure("Failed to deactivate student " + id, e);
         }
     }
 

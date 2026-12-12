@@ -22,10 +22,13 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * The DAOs with real connections, so their own commits and rollbacks reach PostgreSQL.
  * The other integration tests wrap every DAO call in a rolled-back transaction and so cannot show this.
  *
- * <p>These tests use tutors because the tutor table has no audit trigger: a tutor they create
- * and then delete leaves nothing behind. The cleanup runs in {@code finally}.
+ * <p>The tutor a test creates is deleted again in {@code finally}. Tutor changes are audited, so
+ * each run leaves two permanent {@code audit_log} entries (insert and delete) in the test database,
+ * recorded under a dedicated staff user, {@code it.real-transaction}, that is created on first use.
  */
 class RealTransactionIT {
+
+    private static final String STAFF_USERNAME = "it.real-transaction";
 
     DatabaseConnection connections;
     TutorDaoImpl tutors;
@@ -39,7 +42,50 @@ class RealTransactionIT {
         try (Connection connection = connections.getConnection()) {
             TestDatabase.requireTestDatabase(connection);
         }
-        tutors = new TutorDaoImpl(connections, 0);
+        tutors = new TutorDaoImpl(connections, realTransactionStaffUser());
+    }
+
+    /** Finds or creates the staff user these tests record their changes under. */
+    private long realTransactionStaffUser() throws SQLException {
+        try (Connection connection = connections.getConnection()) {
+            try (PreparedStatement find = connection.prepareStatement(
+                    "SELECT staff_user_id FROM brightpath.staff_user WHERE username = ?")) {
+                find.setString(1, STAFF_USERNAME);
+                try (ResultSet row = find.executeQuery()) {
+                    if (row.next()) {
+                        return row.getLong(1);
+                    }
+                }
+            }
+            connection.setAutoCommit(false);
+            try {
+                long id;
+                try (PreparedStatement next = connection.prepareStatement(
+                        "SELECT nextval(pg_get_serial_sequence('brightpath.staff_user', 'staff_user_id'))");
+                     ResultSet row = next.executeQuery()) {
+                    row.next();
+                    id = row.getLong(1);
+                }
+                // The new staff user records its own creation: there may be no one else to act as.
+                try (PreparedStatement actAs = connection.prepareStatement(
+                        "SELECT set_config('brightpath.staff_user_id', ?, true)")) {
+                    actAs.setString(1, Long.toString(id));
+                    actAs.execute();
+                }
+                try (PreparedStatement insert = connection.prepareStatement("""
+                        INSERT INTO brightpath.staff_user (staff_user_id, username, full_name, role)
+                        VALUES (?, ?, 'Integration tests (real transactions)', 'SYSTEM')""")) {
+                    insert.setLong(1, id);
+                    insert.setString(2, STAFF_USERNAME);
+                    insert.executeUpdate();
+                }
+                connection.commit();
+                return id;
+            } catch (SQLException e) {
+                connection.rollback();
+                throw e;
+            }
+        }
     }
 
     @Test

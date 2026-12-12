@@ -89,12 +89,12 @@ Each step relies only on steps before it, so every foreign key points at a row t
 | 4 | `student` (ids 1–7 in order of first session), `guardian` (ids 1–7), `student_guardian` | 7 + 7 + 7 |
 | 5 | `student_rate`: 7 opening rates and 2 logged changes | 9 |
 | 6 | `tutoring_session` | 38 |
-| 7 | `session_reschedule`: one statement for every first move, then one for every second move; then rescheduled sessions get their outcome | 2 |
+| 7 | `session_reschedule`: one statement for every first move, then one for every second move (each move must start where the previous one left the session, and the session only moves at the end of a statement). A guard (`every_reschedule_loaded`) then stops the seed if the export ever has a longer chain than that, instead of dropping a move. Then rescheduled sessions get their outcome | 2 |
 | 8 | `session_participant`; the database records the billed rate for attended students | 38 |
 | 9 | `progress_note` | 20 |
 | 10 | Id counters moved past the migrated ids, so new rows get new ids | — |
 
-The audit triggers record every change, attributed to `legacy.import`. That gives 145 audit entries: one per inserted row, plus 3 session updates (two reschedule moves and one final outcome). Before revision 3 it was 124: progress notes (20) and the `legacy_exclusion` row (1) were not yet audited.
+The audit triggers record every change, attributed to `legacy.import`. That gives 155 audit entries: one per inserted row, plus 3 session updates (two reschedule moves and one final outcome). Before revision 5 it was 145, because the 2 staff users, 4 tutors and 4 subjects were not audited; before revision 3 it was 124: progress notes (20) and the `legacy_exclusion` row (1) were not yet audited.
 
 ### Production ids
 
@@ -112,7 +112,7 @@ The ids are worked out from the source in a fixed order: alphabetically, or by f
 
 ## 5. Transformations and why
 
-| Transformation | Why | Approved by |
+| Transformation | Why | Decided in |
 |---|---|---|
 | Export times read as Africa/Accra and stored as `timestamptz` | The export has no time zone; the centre is in Ghana (UTC+0) | MODEL.md §6.8, AMB-14 |
 | Status split into session status and per-student attendance (table above) | Separates what happened to the slot from what happened to the student | §6.6, AMB-17 |
@@ -202,10 +202,10 @@ Every result below comes from running the scripts against `brightpath_tutoring`.
   - 0 overlapping live sessions for a tutor;
   - 0 constraints not validated;
   - 0 duplicate students or guardians;
-  - every audit entry is by `legacy.import`, and all 38 sessions have an insert entry;
+  - every audit entry written by the seed's transaction is by `legacy.import` (check 36; later changes by other staff users are not counted), and all 38 sessions have an insert entry;
   - the id counters are ahead of the migrated ids;
   - session 40's source row is kept in `legacy_exclusion` (check 39);
-  - every migrated progress note has an audit entry (check 40). On a database built before revision 3 and then upgraded, check 40 fails, because those notes were loaded before the notes audit existed.
+  - every progress note has an audit entry (check 40). The migrated notes are excused only on a database seeded before revision 3, where they were loaded before the notes audit existed; any note added later must still have an entry.
 
 ## 9. Remaining data-quality limitations
 

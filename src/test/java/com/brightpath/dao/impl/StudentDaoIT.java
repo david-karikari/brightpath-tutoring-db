@@ -92,6 +92,7 @@ class StudentDaoIT extends DatabaseTestSupport {
 
             SQLException cause = assertInstanceOf(SQLException.class, thrown.getCause());
             assertEquals("23503", cause.getSQLState(), "audit_log.changed_by must reference a staff user");
+            assertEquals(DataAccessException.class, thrown.getClass(), "a configuration problem, not a data rule");
             assertEquals(before, countStudents(), "the student insert must be rolled back with the audit entry");
         }
     }

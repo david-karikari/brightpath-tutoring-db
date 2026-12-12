@@ -72,7 +72,7 @@ public class TutorDaoImpl implements TutorDao {
             tutor.setId(id);
             return tutor;
         } catch (SQLException e) {
-            throw new DataAccessException("Failed to create tutor " + tutor.getFullName(), e);
+            throw JdbcSupport.failure("Failed to create tutor " + tutor.getFullName(), e);
         }
     }
 
@@ -119,7 +119,7 @@ public class TutorDaoImpl implements TutorDao {
                 }
             });
         } catch (SQLException e) {
-            throw new DataAccessException("Failed to update tutor " + tutor.getId(), e);
+            throw JdbcSupport.failure("Failed to update tutor " + tutor.getId(), e);
         }
     }
 
@@ -137,7 +137,7 @@ public class TutorDaoImpl implements TutorDao {
                 throw new RecordInUseException("Tutor " + id + " has sessions or subjects on record "
                         + "and cannot be deleted; deactivate the tutor instead", e);
             }
-            throw new DataAccessException("Failed to delete tutor " + id, e);
+            throw JdbcSupport.failure("Failed to delete tutor " + id, e);
         }
     }
 
@@ -151,7 +151,7 @@ public class TutorDaoImpl implements TutorDao {
                 }
             });
         } catch (SQLException e) {
-            throw new DataAccessException("Failed to deactivate tutor " + id, e);
+            throw JdbcSupport.failure("Failed to deactivate tutor " + id, e);
         }
     }
 

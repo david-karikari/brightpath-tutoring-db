@@ -577,3 +577,82 @@ SET LOCAL brightpath.legacy_import = 'on';
 INSERT INTO tutoring_session (tutor_id, subject_id, scheduled_start, duration_minutes)
 VALUES (1, 1, '2030-05-02 09:00+00', 60);
 ROLLBACK;
+
+-- Student double-booking
+
+-- R60 A student booked with a second tutor at an overlapping time
+-- Expected error: is already booked into session
+BEGIN;
+SET LOCAL search_path TO brightpath;
+SET LOCAL brightpath.staff_user_id = '2';
+INSERT INTO tutoring_session (tutoring_session_id, tutor_id, subject_id, scheduled_start, duration_minutes)
+VALUES (900040, 4, 2, '2030-06-03 10:00+00', 60),
+       (900041, 3, 2, '2030-06-03 10:30+00', 60);
+INSERT INTO session_participant (tutoring_session_id, student_id) VALUES (900040, 1);
+INSERT INTO session_participant (tutoring_session_id, student_id) VALUES (900041, 1);
+ROLLBACK;
+
+-- R61 Rescheduling a session onto a time when its student is busy with another tutor
+-- Expected error: is already booked into session
+BEGIN;
+SET LOCAL search_path TO brightpath;
+SET LOCAL brightpath.staff_user_id = '2';
+INSERT INTO tutoring_session (tutoring_session_id, tutor_id, subject_id, scheduled_start, duration_minutes)
+VALUES (900040, 4, 2, '2030-06-03 10:00+00', 60),
+       (900041, 3, 2, '2030-06-03 12:00+00', 60);
+INSERT INTO session_participant (tutoring_session_id, student_id) VALUES (900040, 1), (900041, 1);
+INSERT INTO session_reschedule (tutoring_session_id, previous_start, previous_duration_minutes,
+                                new_start, new_duration_minutes, requested_by_party, rescheduled_by)
+VALUES (900041, '2030-06-03 12:00+00', 60, '2030-06-03 10:30+00', 60, 'CENTRE', 2);
+ROLLBACK;
+
+-- R62 Bringing back a cancelled session whose student has since been booked at that time
+-- Expected error: is already booked into session
+BEGIN;
+SET LOCAL search_path TO brightpath;
+SET LOCAL brightpath.staff_user_id = '2';
+INSERT INTO tutoring_session (tutoring_session_id, tutor_id, subject_id, scheduled_start, duration_minutes)
+VALUES (900041, 3, 2, '2030-06-03 10:00+00', 60);
+INSERT INTO session_participant (tutoring_session_id, student_id) VALUES (900041, 1);
+UPDATE tutoring_session SET status = 'CANCELLED', cancelled_by = 2, cancelled_at = now(), cancellation_party = 'CENTRE'
+WHERE tutoring_session_id = 900041;
+INSERT INTO tutoring_session (tutoring_session_id, tutor_id, subject_id, scheduled_start, duration_minutes)
+VALUES (900040, 4, 2, '2030-06-03 10:00+00', 60);
+INSERT INTO session_participant (tutoring_session_id, student_id) VALUES (900040, 1);
+UPDATE tutoring_session SET status = 'SCHEDULED', cancelled_by = NULL, cancelled_at = NULL, cancellation_party = NULL
+WHERE tutoring_session_id = 900041;
+ROLLBACK;
+
+-- Reference names
+
+-- R63 A guardian name made only of spaces
+-- Expected error: guardian_full_name_not_blank
+BEGIN;
+SET LOCAL search_path TO brightpath;
+SET LOCAL brightpath.staff_user_id = '2';
+INSERT INTO guardian (full_name, phone) VALUES ('   ', '0200000000');
+ROLLBACK;
+
+-- R64 A subject renamed to an empty name
+-- Expected error: subject_name_not_blank
+BEGIN;
+SET LOCAL search_path TO brightpath;
+SET LOCAL brightpath.staff_user_id = '2';
+UPDATE subject SET subject_name = '' WHERE subject_id = 1;
+ROLLBACK;
+
+-- R65 A staff user whose username is a tab
+-- Expected error: staff_user_username_not_blank
+BEGIN;
+SET LOCAL search_path TO brightpath;
+SET LOCAL brightpath.staff_user_id = '2';
+INSERT INTO staff_user (username, full_name, role) VALUES (E'\t', 'New Administrator', 'ADMINISTRATOR');
+ROLLBACK;
+
+-- R66 A staff user with a blank full name
+-- Expected error: staff_user_full_name_not_blank
+BEGIN;
+SET LOCAL search_path TO brightpath;
+SET LOCAL brightpath.staff_user_id = '2';
+INSERT INTO staff_user (username, full_name, role) VALUES ('new.admin', ' ', 'ADMINISTRATOR');
+ROLLBACK;
