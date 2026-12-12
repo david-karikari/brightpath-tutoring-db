@@ -47,11 +47,11 @@ The three exports (`data/*.csv`) showed four problems. The [existing-system asse
    - The one index added after measurement, `student_full_name_idx`, and the alternatives rejected are justified with `EXPLAIN ANALYZE` evidence ([PERFORMANCE_ANALYSIS.md](PERFORMANCE_ANALYSIS.md)).
 
 8. **History is complete and permanent, whoever changes the data.** The brief implies that the centre must know who changed rates, sessions and notes, and when. The database guarantees it:
-   - **Audit:** row-level triggers on every table except `audit_log` itself (thirteen) write an `audit_log` entry for every insert, update and delete, with before and after snapshots, the acting staff user and the time. No program, including psql, can skip it.
+   - **Audit:** row-level triggers on every table except `audit_log` itself (thirteen) write an `audit_log` entry for every insert, update and delete, with before and after snapshots, the acting staff user and the time. No program, including psql, can skip writing the entry.
    - **No anonymous changes:** the triggers refuse a change unless `brightpath.staff_user_id` names a staff user. The Java layer sets it in every write transaction.
    - **History cannot be rewritten:** `audit_log` refuses UPDATE, DELETE and TRUNCATE; `session_reschedule` is insert-only; rates are never deleted; sessions are cancelled, never deleted; a session's time changes only through a reschedule row.
    - **Evidence:** rejection tests R17, R18, R25, R27, R40–R43 and R52–R55 in `sql/tests/validate_schema_rejections.sql`; A18 in `sql/tests/validate_schema.sql` for tutor, subject and staff user changes.
-   - **Limits** ([DDL_DESIGN §11](DDL_DESIGN.md)): a PostgreSQL superuser can disable triggers.
+   - **Limits** ([DDL_DESIGN §11](DDL_DESIGN.md)): a PostgreSQL superuser can disable triggers, and the acting staff user is whatever the client sets in `brightpath.staff_user_id`. The entry cannot be skipped, but a client could name the wrong staff user; tying staff users to database login roles would prevent that.
 
 ## 3. Normalisation
 

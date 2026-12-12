@@ -954,7 +954,7 @@ The audit log could, in principle, reconstruct everything. Reschedules are model
 | 2 | `UNIQUE (student_id, effective_from)` shown as **UK1** in text and diagram. | Finding 6 (already modelled; clarified). |
 | 3 | Section 17 added: corrections after implementation, the approval terms, `legacy_exclusion`, the progress-note audit and the `monthly_tutor_summary` view. | Rubric assessment: the draft must agree with the schema. |
 | 4 | Conceptual ERD: TUTOR_QUALIFICATION drawn as an associative entity (§17.2 row 10). Blank student and tutor names refused (§17.5). Status transitions and the legacy-import exception corrected (§17.2 rows 13–14). | Rubric assessment and reassessment. |
-| 5 | Student double-booking refused (AMB-21 revised); `tutor`, `subject` and `staff_user` audited; `legacy_exclusion` drawn in the logical ERD (§17.2 rows 4 and 15, §17.4, §17.6). | Closing the open risks in §11 and §15. |
+| 5 | Student double-booking refused (AMB-21 revised); `tutor`, `subject` and `staff_user` audited; `legacy_exclusion` drawn in the logical ERD; blank names refused on every table; one status for every open decision (§17.2 rows 4, 14 and 15, §17.3, §17.4, §17.6). | Closing the open risks in §11 and §15. |
 
 ---
 
@@ -965,7 +965,7 @@ The audit log could, in principle, reconstruct everything. Reschedules are model
 | Term | Meaning |
 |---|---|
 | **Approved** | A design decision accepted by the reviewer for implementation (the revision 2 check-in, §14.1) and then built. |
-| **Adopted, awaiting the manager's confirmation** | A business fact only the centre manager can confirm. The proposed answer is built and tested, and its "impact if wrong" is documented. Every §14.2 item is of this kind or now implemented (§17.3). |
+| **Adopted, awaiting the manager's confirmation** | A business fact only the centre manager can confirm. The proposed answer is built and tested, and its "impact if wrong" is documented. Every §14.2 item except item 14 is of this kind (§17.3): building a decision does not confirm it. |
 
 So "the approved model" (for example in the existing-system assessment) means the design; "awaiting confirmation" (§14.2, DDL_DESIGN §13, SEED_DATA §10) means the business facts behind it. They do not contradict each other.
 
@@ -986,21 +986,25 @@ So "the approved model" (for example in the existing-system assessment) means th
 | 11 | Rules not in the draft | Built and documented in [DDL_DESIGN §10](docs/DDL_DESIGN.md): only SCHEDULED sessions can be rescheduled; a session's time changes only through a reschedule; the billed rate of an attended participation cannot change; a participant can be deleted only while BOOKED in a SCHEDULED session. |
 | 12 | AMB-02: session 40 "rejected and documented" | The source row is kept unchanged in a new table, `legacy_exclusion` (source file, key, the raw row as JSON, reason, who and when), so the manager can decide on it from the database. |
 | 13 | §4.1 (SessionStatusHistory rejected): status has "only two possible transitions" | More are allowed: a CANCELLED session can be brought back to SCHEDULED if its slot is still free (DDL_DESIGN U3), and a HELD session can be changed back while no attendance is recorded, to correct a mistake. Bringing a session back must clear its cancellation details (`tutoring_session_cancellation_check`), so who cancelled it and why survive only in the audit log, which records every status change. That still covers what a status-history table would hold, so the entity stays rejected. |
-| 14 | §6.7 and DR-17: only CONFIRMED qualifications can be booked | True, with one exception for loading old data (AMB-01): a change made with `brightpath.legacy_import = 'on'` may use an UNVERIFIED pair. From revision 4 the exception applies only when the staff user making the change has role SYSTEM (the seed's `legacy.import` user). Any other user is refused even with the setting on (test R59). Existing databases get this from `sql/upgrade_legacy_import_guard.sql`. |
+| 14 | §6.7 and DR-17: only CONFIRMED qualifications can be booked | True, with one exception for loading old data (AMB-01): a change made with `brightpath.legacy_import = 'on'` may use an UNVERIFIED pair. From revision 4 the exception applies only when the staff user making the change has role SYSTEM (the seed's `legacy.import` user). A change attributed to any other user is refused even with the setting on (test R59). The staff user is whatever the client sets in `brightpath.staff_user_id`, so this guards against mistakes by trusted clients, not against a client that claims to be the import user; that needs database login roles (DDL_DESIGN U6). Existing databases get this from `sql/upgrade_legacy_import_guard.sql`. |
 | 15 | AMB-21 and §11: a student may be booked into two overlapping sessions; "not enforced in the database" | Enforced from revision 5 (§17.6). A student cannot be in two active sessions whose slots overlap, whichever tutor teaches them. |
 
 ### 17.3 Status of §14.2
 
-- **Implemented and tested, no business confirmation needed:** AMB-08, AMB-10, AMB-11, AMB-13, AMB-16, AMB-17, AMB-30, and item 14.
-- **Adopted, awaiting the manager's confirmation:**
+Every decision below is **adopted (built and tested), awaiting the manager's confirmation**. The same status is used in [DDL_DESIGN §13](docs/DDL_DESIGN.md) and [BUSINESS_QUESTIONS_RESULTS.md](docs/BUSINESS_QUESTIONS_RESULTS.md).
+
+- **A different answer would change a business result:**
   - AMB-01 / 28 (which UNVERIFIED pairs are real);
   - AMB-02 (session 39 or 40);
   - AMB-03 (opening-rate date);
   - AMB-04 (rate for a rescheduled session; Q4 now shows the rate in force on every date in the history, including GHS 50 on the original booking date);
   - AMB-06 / 07 (Q3 definition);
-  - AMB-15 / 18 (group pricing, no-shows not billed).
+  - AMB-15 / 18 (group pricing, no-shows not billed);
+  - AMB-17 (a no-show is not a delivered session; Q1).
 
   The effect of each different answer is listed in [BUSINESS_QUESTIONS_RESULTS.md](docs/BUSINESS_QUESTIONS_RESULTS.md).
+- **A different answer would change a rule or the structure, not today's results:** AMB-08 (several guardians per student), AMB-10 (notes on the participation), AMB-11 (only SCHEDULED and HELD block a slot), AMB-13 (audited actors), AMB-16 (no deletes where history exists), AMB-30 (a withdrawal frees a place). What each would change is listed in DDL_DESIGN §13.
+- **Decided, no business input needed:** item 14 (the DAO entities, `student` and `tutor`).
 
 ### 17.4 Added in revision 3
 
@@ -1016,3 +1020,5 @@ So "the approved model" (for example in the existing-system assessment) means th
 - **A student cannot be double-booked (AMB-21 revised).** The draft left this to the application, because a participation row does not hold the session's time. With group sessions a student could be booked into two overlapping sessions with different tutors. Triggers now refuse it: on booking or re-activating a participant (`session_participant_no_overlap`), and on moving, restoring or re-timing a session (`tutoring_session_no_student_overlap`). Both call `student_no_overlap`, which compares the same half-open slots as the tutor rule (§6.8), ignores withdrawn participants and cancelled sessions, and locks the student row so two simultaneous bookings for one student cannot both pass. Existing databases get it from `sql/upgrade_student_no_overlap.sql`; production had no student overlaps, so no row changed. Tests A17 and R60–R62.
 - **Every table is audited.** `tutor`, `subject` and `staff_user` now have the standard audit trigger, so a renamed tutor, a deactivated subject or a new staff user is recorded with who and when. The first staff user records its own creation. Existing databases get it from `sql/upgrade_audit_reference_tables.sql`. Test A18.
 - **`legacy_exclusion` is drawn in the logical ERD** (§17.4).
+- **No blank names anywhere.** Guardian, subject and staff user names (and staff usernames) now refuse empty or whitespace-only values, like student and tutor names (§17.5). Existing databases get it from `sql/upgrade_nonblank_reference_names.sql`. Tests R63–R66.
+- **The acting staff user is trusted, not authenticated.** The audit actor and the legacy-import exception read `brightpath.staff_user_id`, which the client sets (§17.2 row 14). Binding staff users to database login roles is left open (DDL_DESIGN U6).

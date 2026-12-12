@@ -622,3 +622,37 @@ INSERT INTO session_participant (tutoring_session_id, student_id) VALUES (900040
 UPDATE tutoring_session SET status = 'SCHEDULED', cancelled_by = NULL, cancelled_at = NULL, cancellation_party = NULL
 WHERE tutoring_session_id = 900041;
 ROLLBACK;
+
+-- Reference names
+
+-- R63 A guardian name made only of spaces
+-- Expected error: guardian_full_name_not_blank
+BEGIN;
+SET LOCAL search_path TO brightpath;
+SET LOCAL brightpath.staff_user_id = '2';
+INSERT INTO guardian (full_name, phone) VALUES ('   ', '0200000000');
+ROLLBACK;
+
+-- R64 A subject renamed to an empty name
+-- Expected error: subject_name_not_blank
+BEGIN;
+SET LOCAL search_path TO brightpath;
+SET LOCAL brightpath.staff_user_id = '2';
+UPDATE subject SET subject_name = '' WHERE subject_id = 1;
+ROLLBACK;
+
+-- R65 A staff user whose username is a tab
+-- Expected error: staff_user_username_not_blank
+BEGIN;
+SET LOCAL search_path TO brightpath;
+SET LOCAL brightpath.staff_user_id = '2';
+INSERT INTO staff_user (username, full_name, role) VALUES (E'\t', 'New Administrator', 'ADMINISTRATOR');
+ROLLBACK;
+
+-- R66 A staff user with a blank full name
+-- Expected error: staff_user_full_name_not_blank
+BEGIN;
+SET LOCAL search_path TO brightpath;
+SET LOCAL brightpath.staff_user_id = '2';
+INSERT INTO staff_user (username, full_name, role) VALUES ('new.admin', ' ', 'ADMINISTRATOR');
+ROLLBACK;

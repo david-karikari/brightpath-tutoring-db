@@ -112,7 +112,7 @@ The ids are worked out from the source in a fixed order: alphabetically, or by f
 
 ## 5. Transformations and why
 
-| Transformation | Why | Approved by |
+| Transformation | Why | Decided in |
 |---|---|---|
 | Export times read as Africa/Accra and stored as `timestamptz` | The export has no time zone; the centre is in Ghana (UTC+0) | MODEL.md §6.8, AMB-14 |
 | Status split into session status and per-student attendance (table above) | Separates what happened to the slot from what happened to the student | §6.6, AMB-17 |

@@ -203,7 +203,7 @@ The first unit test run had 2 failures out of 49 tests. Both were genuine defect
 
 | Scope | Instructions | Branches | Lines |
 |---|---|---|---|
-| Everything | 63.0% | 82.8% | 61.8% |
+| Everything | 62.7% | 82.8% | 61.1% |
 | Everything except `Main` | 95.2% (1,263 / 1,326) | 91.8% (101 / 110) | 91.9% (261 / 284) |
 
 - **`Main` has no tests.** It is a walkthrough script rather than logic, and it was run by hand instead (see JDBC_IMPLEMENTATION.md).

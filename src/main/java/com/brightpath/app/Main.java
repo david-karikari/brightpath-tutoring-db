@@ -223,7 +223,7 @@ public final class Main {
                     connection.commit();
                     return subjectId;
                 } catch (SQLException | RuntimeException e) {
-                    connection.rollback();
+                    rollBack(connection, e);
                     throw e;
                 }
             } catch (SQLException e) {
@@ -247,11 +247,20 @@ public final class Main {
                     }
                     connection.commit();
                 } catch (SQLException | RuntimeException e) {
-                    connection.rollback();
+                    rollBack(connection, e);
                     throw e;
                 }
             } catch (SQLException e) {
                 throw new DataAccessException("Failed to remove demo subject " + subjectId, e);
+            }
+        }
+
+        /** Rolls back after a failure; a failed rollback is attached to the original error, never hides it. */
+        private static void rollBack(Connection connection, Exception failure) {
+            try {
+                connection.rollback();
+            } catch (SQLException rollbackFailure) {
+                failure.addSuppressed(rollbackFailure);
             }
         }
 

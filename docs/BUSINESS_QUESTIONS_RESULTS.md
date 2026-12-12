@@ -99,8 +99,8 @@ Abena and Kojo each missed one session, below the threshold. Every other student
 
 **Rules applied:**
 - **Threshold:** two or more missed sessions in February (RR-03).
-- **Missed:** a no-show, a withdrawal, or a cancelled session (MODEL.md glossary, AMB-07). The `slipping` column uses this rule, which is adopted and awaits the manager's confirmation (terms: MODEL.md §17.1).
-- **Reschedules:** shown, but not counted as missed, because the session still took place (AMB-06). Abena's two reschedules are why she is not flagged.
+- **Missed:** a no-show, a withdrawal, or a cancelled session (MODEL.md glossary, AMB-07). The `missed` column uses this rule, which is adopted and awaits the manager's confirmation (terms: MODEL.md §17.1).
+- **Reschedules:** shown in the evidence query, but not counted as missed, because the session still took place (AMB-06). Abena has one missed session (a no-show), so she is not listed; counting her two reschedules would give her 3.
 - **Who cancelled:** the evidence query shows `cancelled_by` for each cancellation (student/family, tutor/centre or unknown), so the result can be recounted if cancellations the student did not initiate are excluded.
 
 **Verified:**

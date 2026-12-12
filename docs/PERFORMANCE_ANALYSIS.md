@@ -170,7 +170,7 @@ The query takes about 0.2 ms; the rest is connecting. That includes:
   - So they are deliberately left unindexed.
 - **Existing indexes:** every one has a documented query pattern (DDL_DESIGN §4.2). `pg_stat_user_indexes` on the real database shows almost no use, but only because tables this small are cheaper to scan directly. That isn't evidence that any index is redundant, so none was removed.
 - **Subject lookup in Q4:** `subject.subject_name = 'Science'` cannot use `subject_name_unique`, which indexes `lower(subject_name)`. The table has 12 rows, so no change.
-- **Q3 output size:** Q3 returns every student, with a `slipping` flag. At 4,000 students that means sorting and returning 4,000 rows to show the few who are slipping. It was not changed, because the approved results list every student with their counts.
+- **Q3 output size:** when this was measured, Q3 returned every student with a `slipping` flag, so 4,000 students meant sorting and returning 4,000 rows. It was not changed then. Q3 has since been changed (revision 4) to return only the students with two or more misses, so this no longer applies.
 
 ## 5. Changes made
 

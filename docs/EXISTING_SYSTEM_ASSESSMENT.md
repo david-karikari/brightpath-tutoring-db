@@ -100,7 +100,7 @@ Every line of every file was loaded: `sessions.csv` has 42 lines (41 + header), 
 
 - Read-only queries; suspicious rows are **listed**, never deleted, corrected or reinterpreted.
 - Where a link must be inferred (for example, which row a reschedule replaced), the inference rule is stated in the query and the number of candidate matches is shown.
-- Answers to Q1–Q5 are computed from the data **as exported**. Where the approved model will produce a different figure because of an approved decision (for example AMB-02), the difference is explained, not applied.
+- Answers to Q1–Q5 are computed from the data **as exported**. Where the approved model will produce a different figure because of an adopted decision awaiting the manager's confirmation (for example AMB-02), the difference is explained, not applied.
 
 ---
 
@@ -789,7 +789,7 @@ No new features are introduced; each recommendation is an element of the approve
 | A-2 | For the 5 students with no logged rate change, the rate shown in `sessions.csv` ("current") applied for all of February. | 20 of 33 completed sessions in Q2 | AMB-03 (opening rates; awaiting confirmation) |
 | A-3 | A logged rate change takes effect for the whole of its `effective_from` day. | Q2, Q4, Q5 | MODEL.md AMB-04 / §6.8 |
 | A-4 | A rescheduled row is the same session as the row whose slot it replaced, matched on student, tutor, subject and `rescheduled_from = scheduled_for`. | Q4, DQ-08 | AMB-20 |
-| A-5 | `RESCHEDULED` is not a missed session; `CANCELLED` counts as missed regardless of who cancelled. | Q3 | AMB-06 (approved); AMB-07 (who cancelled — awaiting confirmation) |
+| A-5 | `RESCHEDULED` is not a missed session; `CANCELLED` counts as missed regardless of who cancelled. | Q3 | AMB-06 and AMB-07 (who cancelled), both adopted and awaiting the manager's confirmation |
 | A-6 | "Delivered" = `COMPLETED`; no-shows are not revenue. | Q1, Q2 | AMB-17, AMB-18 |
 | A-7 | Charge = hourly rate × minutes / 60. | Q2, Q4 | AMB-19 |
 | A-8 | The DQ-09c subject/topic check is a keyword heuristic for human review, not proof. | DQ-09c | — |
