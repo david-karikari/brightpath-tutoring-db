@@ -202,10 +202,10 @@ Every result below comes from running the scripts against `brightpath_tutoring`.
   - 0 overlapping live sessions for a tutor;
   - 0 constraints not validated;
   - 0 duplicate students or guardians;
-  - every audit entry is by `legacy.import`, and all 38 sessions have an insert entry;
+  - every audit entry written by the seed's transaction is by `legacy.import` (check 36; later changes by other staff users are not counted), and all 38 sessions have an insert entry;
   - the id counters are ahead of the migrated ids;
   - session 40's source row is kept in `legacy_exclusion` (check 39);
-  - every migrated progress note has an audit entry (check 40). On a database built before revision 3 and then upgraded, check 40 fails, because those notes were loaded before the notes audit existed.
+  - every progress note has an audit entry (check 40). The migrated notes are excused only on a database seeded before revision 3, where they were loaded before the notes audit existed; any note added later must still have an entry.
 
 ## 9. Remaining data-quality limitations
 

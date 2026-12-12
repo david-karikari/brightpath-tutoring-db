@@ -286,7 +286,7 @@ New questions from this task:
 
 ## 14. Revision 3 additions
 
-Added after the rubric assessment. A new build gets them from `sql/schema.sql` and `sql/seed.sql`; an existing database gets them from [`sql/upgrade_reporting_and_audit.sql`](../sql/upgrade_reporting_and_audit.sql), which is safe to run more than once.
+Added after the rubric assessment. A new build gets them from `sql/schema.sql` and `sql/seed.sql`; an existing database gets them from [`sql/upgrade_reporting_and_audit.sql`](../sql/upgrade_reporting_and_audit.sql), which is safe to run more than once. Every upgrade script in this and the following sections is run, in order, by [`sql/upgrade.sql`](../sql/upgrade.sql), the single entry point for an existing database.
 
 | Object | What it is | Why |
 |---|---|---|

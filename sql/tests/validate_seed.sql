@@ -164,8 +164,9 @@ checks (check_no, check_name, expected, actual) AS (
     UNION ALL SELECT 35, 'duplicate students (name) or guardians (email)', '0',
         ((SELECT count(*) FROM (SELECT full_name FROM student GROUP BY full_name HAVING count(*) > 1) x)
          + (SELECT count(*) FROM (SELECT lower(email) FROM guardian GROUP BY lower(email) HAVING count(*) > 1) y))::text
-    UNION ALL SELECT 36, 'audit entries not made by the legacy import actor', '0',
-        (SELECT count(*)::text FROM audit_log WHERE changed_by <> 1)
+    UNION ALL SELECT 36, 'audit entries in the import transaction not made by the legacy import actor', '0',
+        (SELECT count(*)::text FROM audit_log
+         WHERE changed_by <> 1 AND changed_at = (SELECT min(changed_at) FROM audit_log))
     UNION ALL SELECT 37, 'audit entries exist for every migrated session', '38',
         (SELECT count(DISTINCT entity_key)::text FROM audit_log WHERE entity_name = 'tutoring_session' AND action = 'INSERT')
     UNION ALL SELECT 38, 'id counters behind the migrated ids (a new row would clash)', '0',
@@ -181,11 +182,14 @@ checks (check_no, check_name, expected, actual) AS (
          WHERE coalesce(ps.last_value, 0) < v.max_id)
     UNION ALL SELECT 39, 'excluded source rows kept for review (session 40)', 'sessions.csv:40',
         (SELECT string_agg(source_file || ':' || source_key, ',' ORDER BY source_key) FROM legacy_exclusion)
-    UNION ALL SELECT 40, 'progress notes without an audit entry', '0',
+    UNION ALL SELECT 40, 'progress notes without an audit entry (migrated notes excused only if loaded before the notes audit)', '0',
         (SELECT count(*)::text FROM progress_note AS pn
          WHERE NOT EXISTS (SELECT 1 FROM audit_log AS a
                            WHERE a.entity_name = 'progress_note' AND a.action = 'INSERT'
-                             AND (a.entity_key::jsonb ->> 'progress_note_id')::bigint = pn.progress_note_id))
+                             AND (a.entity_key::jsonb ->> 'progress_note_id')::bigint = pn.progress_note_id)
+           AND NOT (pn.tutoring_session_id IN (SELECT session_id::bigint FROM raw_brightpath.sessions)
+                    AND NOT EXISTS (SELECT 1 FROM audit_log AS a
+                                    WHERE a.entity_name = 'progress_note' AND a.changed_by = 1)))
 )
 SELECT check_no, CASE WHEN expected = actual THEN 'PASS' ELSE 'FAIL' END AS result,
        check_name, expected, actual

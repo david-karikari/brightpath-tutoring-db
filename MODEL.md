@@ -1,6 +1,8 @@
 # Bright Path Tutoring Centre — Data Model (Draft for Review)
 
-> **Status (revision 4, 2026-12-11).** Sections 1–16 are the model as committed before the schema, kept as written so the review can see what was decided up front (revision 4 redraws one part of the conceptual ERD; §17.2 row 10). Section 17 records where the built database differs from this draft or settles what the draft left open, and defines the approval terms used in all documents.
+> **Dates.** Revision dates are the real dates the work was done and match the Git history. The business scenario has its own date: "today" is 2025-02-28 and "last month" is February 2025 (§1), which is what every query and report uses.
+>
+> **Status (revision 5, 2026-12-12; the revision log is in §16).** Sections 1–16 are the model as committed before the schema, kept as written so the review can see what was decided up front (revision 4 redraws one part of the conceptual ERD; §17.2 row 10). Section 17 records where the built database differs from this draft or settles what the draft left open, and defines the approval terms used in all documents.
 
 **Source tags used throughout**
 
