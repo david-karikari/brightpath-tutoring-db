@@ -422,6 +422,35 @@ CREATE TRIGGER tutoring_session_no_student_overlap
     AFTER UPDATE OF scheduled_start, duration_minutes, status ON tutoring_session
     FOR EACH ROW EXECUTE FUNCTION tutoring_session_no_student_overlap();
 
+-- Only active students and tutors take new bookings; existing bookings are kept
+
+CREATE FUNCTION session_participant_active_student() RETURNS trigger
+LANGUAGE plpgsql SET search_path = brightpath, public AS $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM student WHERE student_id = NEW.student_id AND is_active) THEN
+        RAISE EXCEPTION 'student % is inactive and cannot be booked', NEW.student_id;
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE TRIGGER session_participant_active_student
+    BEFORE INSERT OR UPDATE OF student_id ON session_participant
+    FOR EACH ROW EXECUTE FUNCTION session_participant_active_student();
+
+CREATE FUNCTION tutoring_session_active_tutor() RETURNS trigger
+LANGUAGE plpgsql SET search_path = brightpath, public AS $$
+BEGIN
+    IF (TG_OP = 'INSERT' OR NEW.tutor_id <> OLD.tutor_id)
+       AND NOT EXISTS (SELECT 1 FROM tutor WHERE tutor_id = NEW.tutor_id AND is_active) THEN
+        RAISE EXCEPTION 'tutor % is inactive and cannot be given sessions', NEW.tutor_id;
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE TRIGGER tutoring_session_active_tutor
+    BEFORE INSERT OR UPDATE OF tutor_id ON tutoring_session
+    FOR EACH ROW EXECUTE FUNCTION tutoring_session_active_tutor();
+
 -- Progress notes
 CREATE FUNCTION progress_note_rules() RETURNS trigger
 LANGUAGE plpgsql SET search_path = brightpath, public AS $$

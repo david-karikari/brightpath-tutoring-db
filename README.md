@@ -73,11 +73,11 @@ psql -h localhost -U postgres -d brightpath_tutoring -f sql/tests/validate_busin
 ```
 
 What to expect:
-- **`validate_schema.sql`:** ends with `18 of 18 checks passed`. A result that differs from its expected value stops the file with an error naming the test (constraint `result_matches_expected`).
+- **`validate_schema.sql`:** ends with `19 of 19 checks passed`. A result that differs from its expected value stops the file with an error naming the test (constraint `result_matches_expected`).
 - **`validate_seed.sql`:** every row should say PASS (40 of 40), also after the Java demo has run and on an upgraded database.
   - Check 36 looks only at the audit entries written by the seed's own transaction, so later changes by other staff users don't affect it.
   - Check 40 requires an audit entry for every progress note. The 20 migrated notes are excused only on a database seeded before the notes audit existed, where the audit could not have recorded them.
-- **`validate_schema_rejections.sql`:** every one of its 66 invalid changes should end in the error named in the file.
+- **`validate_schema_rejections.sql`:** every one of its 70 invalid changes should end in the error named in the file.
 - **`business_questions.sql`:** prints the answers recorded in `docs/BUSINESS_QUESTIONS_RESULTS.md`.
 - **`validate_business_questions.sql`:** checks V1–V8 on the data behind the answers; each check states its expected result, and V6–V8 print PASS or FAIL.
 
@@ -89,7 +89,7 @@ psql -h localhost -U postgres -d brightpath_tutoring -v ON_ERROR_STOP=1 -f sql/u
 
 - It runs every upgrade script in [`sql/`](sql) in the order they were written. Each is safe to run more than once and changes no business rows, so the file works on a database of any age; on a new build it changes nothing.
 - Scripts that add a rule first list any rows that would break it (expected: none). If one exists, that rule is not added, the run stops, and the row must be corrected by hand.
-- It ends with `Upgrade complete: 21 of 21 objects present`. Then run the checks above.
+- It ends with `Upgrade complete: 23 of 23 objects present`. Then run the checks above.
 - An upgraded database and a new build give identical schemas (`pg_dump -s`), checked from the oldest committed schema.
 
 **Monthly report:** `SELECT * FROM brightpath.monthly_tutor_summary ORDER BY month, revenue_ghs DESC;` gives sessions, hours, attendance and revenue per tutor per month. The Java demo prints February 2025 through `MonthlyTutorSummaryDao`.

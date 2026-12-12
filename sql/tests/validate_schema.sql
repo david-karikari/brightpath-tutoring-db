@@ -245,9 +245,21 @@ SELECT 'A18', '2 | 3 | 2',
 FROM audit_log
 WHERE changed_by = 900001 AND entity_name IN ('staff_user', 'tutor', 'subject');
 
+-- A19 Deactivating a booked student keeps the booking
+-- Expected: false | BOOKED
+INSERT INTO tutoring_session (tutoring_session_id, tutor_id, subject_id, scheduled_start, duration_minutes)
+VALUES (900060, 4, 2, '2031-02-03 09:00+00', 60);
+INSERT INTO session_participant (tutoring_session_id, student_id) VALUES (900060, 2);
+UPDATE student SET is_active = false WHERE student_id = 2;
+INSERT INTO check_result
+SELECT 'A19', 'false | BOOKED', st.is_active || ' | ' || sp.attendance_status
+FROM session_participant AS sp
+JOIN student AS st ON st.student_id = sp.student_id
+WHERE sp.tutoring_session_id = 900060;
+
 -- Summary
--- Expected: 18 rows, then "18 of 18 checks passed"
+-- Expected: 19 rows, then "19 of 19 checks passed"
 SELECT test, expected, actual FROM check_result ORDER BY test;
-SELECT count(*) || ' of 18 checks passed' AS result FROM check_result;
+SELECT count(*) || ' of 19 checks passed' AS result FROM check_result;
 
 ROLLBACK;
