@@ -12,9 +12,10 @@
 \ir upgrade_student_no_overlap.sql
 \ir upgrade_audit_reference_tables.sql
 \ir upgrade_nonblank_reference_names.sql
+\ir upgrade_active_bookings.sql
 
 -- Objects every upgrade adds
--- Expected: 'Upgrade complete: 21 of 21 objects present'
+-- Expected: 'Upgrade complete: 23 of 23 objects present'
 BEGIN;
 
 CREATE TEMP TABLE upgrade_check (
@@ -36,7 +37,8 @@ FROM (VALUES ('student_full_name_idx'), ('legacy_exclusion'), ('legacy_exclusion
              ('guardian_full_name_not_blank'), ('subject_name_not_blank'),
              ('staff_user_username_not_blank'), ('staff_user_full_name_not_blank'),
              ('tutoring_session_no_tutor_overlap'), ('student_audit'), ('tutoring_session_audit'),
-             ('session_participant_audit'), ('student_rate_audit')) AS o(object_name);
+             ('session_participant_audit'), ('student_rate_audit'),
+             ('session_participant_active_student'), ('tutoring_session_active_tutor')) AS o(object_name);
 
 SELECT 'Upgrade complete: ' || count(*) FILTER (WHERE present) || ' of ' || count(*) || ' objects present' AS result
 FROM upgrade_check;

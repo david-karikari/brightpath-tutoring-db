@@ -18,12 +18,12 @@ Start psql in the project folder, connected to `brightpath_tutoring`.
    - It runs as one transaction: if anything fails, nothing is created.
    - Run it once. A second run stops at `CREATE SCHEMA brightpath`, because the schema already exists.
 2. **Test what is allowed.** `\set ON_ERROR_STOP on` then `\i sql/tests/validate_schema.sql`, so a failing check stops at its own error instead of being followed by "current transaction is aborted" errors
-   - Tests A01–A18. Each test has an `-- Expected:` line and records its expected and actual value in a temporary table, `check_result`. A CHECK on that table (`result_matches_expected`) refuses any row whose values differ, so a failing test stops the file with an error such as `Failing row contains (A06, 3, 2)`. Plain SQL, no `DO` blocks.
-   - It ends by listing all 18 results and `18 of 18 checks passed`.
+   - Tests A01–A19. Each test has an `-- Expected:` line and records its expected and actual value in a temporary table, `check_result`. A CHECK on that table (`result_matches_expected`) refuses any row whose values differ, so a failing test stops the file with an error such as `Failing row contains (A06, 3, 2)`. Plain SQL, no `DO` blocks.
+   - It ends by listing all 19 results and `19 of 19 checks passed`.
    - The file ends in `ROLLBACK`, so no test data is kept.
 3. **Test what is refused.** `\i sql/tests/validate_schema_rejections.sql`
    - It uses the migrated legacy data (`sql/seed.sql`, added in the seed-data branch), so run the seed first.
-   - Tests R01–R66. Each test is a `BEGIN … ROLLBACK` block. It passes when psql prints the error named on its `-- Expected error:` line. psql carries on to the next test, and nothing is saved.
+   - Tests R01–R70. Each test is a `BEGIN … ROLLBACK` block. It passes when psql prints the error named on its `-- Expected error:` line. psql carries on to the next test, and nothing is saved.
 
 All SQL files are plain statements: no `DO` blocks and no helper functions. The only functions are the schema's own: the trigger functions that enforce the rules, and `session_slot`, which the double-booking exclusion constraint uses to turn a start and duration into a time range.
 
@@ -223,8 +223,8 @@ The tests are in two plain SQL files. Both were run against `brightpath_tutoring
 
 | File | What it tests | Result |
 |---|---|---|
-| `validate_schema.sql` | 18 allowed actions and checks on structure, billing, reschedules and the audit log; self-checking (a wrong value stops the file) | **18 of 18 checks passed** |
-| `validate_schema_rejections.sql` | 66 actions that must be refused, each with its expected error | **66 of 66** refused with the expected error (each error compared with its test's `-- Expected error:` line) |
+| `validate_schema.sql` | 19 allowed actions and checks on structure, billing, reschedules and the audit log; self-checking (a wrong value stops the file) | **19 of 19 checks passed** |
+| `validate_schema_rejections.sql` | 70 actions that must be refused, each with its expected error | **70 of 70** refused with the expected error (each error compared with its test's `-- Expected error:` line) |
 
 The tests cover:
 
@@ -360,3 +360,24 @@ An existing database gets them from [`sql/upgrade_nonblank_reference_names.sql`]
 - On both: 40 of 40 seed checks pass, 18 of 18 schema checks pass, and 66 of 66 rejections fail with their expected error.
 - The business answers are unchanged.
 - `brightpath_tutoring` and `brightpath_tutoring_test` were upgraded: no blank names were found and no row changed.
+
+### Only active students and tutors take new bookings
+
+| Object | What it is | Why |
+|---|---|---|
+| `session_participant_active_student` (trigger and function) | Refuses booking an inactive student, or moving a booking over to one | `is_active` retires a student instead of deleting them (AMB-16). Before, a retired student could still be booked |
+| `tutoring_session_active_tutor` (trigger and function) | Refuses a new session for an inactive tutor, or handing a session to one | The same for tutors |
+
+- **Existing bookings are kept.** Deactivating a student or tutor does not cancel their sessions. Past sessions are history, and a future one is the centre's to cancel or move. The upgrade script lists any scheduled ones it finds.
+- **Changes that don't create a booking are allowed**, such as recording attendance or rescheduling an existing session.
+- An existing database gets the rule from [`sql/upgrade_active_bookings.sql`](../sql/upgrade_active_bookings.sql), which `sql/upgrade.sql` runs last. It changes no rows.
+
+**Tests:**
+- `validate_schema.sql` A19: deactivating a student with a booking keeps the booking.
+- `validate_schema_rejections.sql` R67: booking an inactive student. R68: swapping a booking over to an inactive student. R69: a new session for an inactive tutor. R70: handing a session to an inactive tutor.
+
+**Checked 2026-12-12:**
+- A fresh build and the previous commit's build, upgraded with `sql/upgrade.sql` (run twice), give identical schemas (`pg_dump -s`).
+- On both: 40 of 40 seed checks, 19 of 19 schema checks, and 70 of 70 rejections with their expected error. The business answers are unchanged.
+- Maven: 71 unit and 47 integration tests pass. The demo runs, and the seed checks stay at 40 of 40.
+- `brightpath_tutoring` and `brightpath_tutoring_test` were upgraded: no scheduled sessions of inactive records were found and no row changed (audit counts 189 and 15 unchanged).

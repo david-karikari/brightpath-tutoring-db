@@ -656,3 +656,49 @@ SET LOCAL search_path TO brightpath;
 SET LOCAL brightpath.staff_user_id = '2';
 INSERT INTO staff_user (username, full_name, role) VALUES ('new.admin', ' ', 'ADMINISTRATOR');
 ROLLBACK;
+
+-- Inactive students and tutors
+
+-- R67 Booking an inactive student
+-- Expected error: is inactive and cannot be booked
+BEGIN;
+SET LOCAL search_path TO brightpath;
+SET LOCAL brightpath.staff_user_id = '2';
+UPDATE student SET is_active = false WHERE student_id = 1;
+INSERT INTO tutoring_session (tutoring_session_id, tutor_id, subject_id, scheduled_start, duration_minutes)
+VALUES (900050, 4, 2, '2031-01-06 09:00+00', 60);
+INSERT INTO session_participant (tutoring_session_id, student_id) VALUES (900050, 1);
+ROLLBACK;
+
+-- R68 Swapping a booking over to an inactive student
+-- Expected error: is inactive and cannot be booked
+BEGIN;
+SET LOCAL search_path TO brightpath;
+SET LOCAL brightpath.staff_user_id = '2';
+INSERT INTO tutoring_session (tutoring_session_id, tutor_id, subject_id, scheduled_start, duration_minutes)
+VALUES (900050, 4, 2, '2031-01-06 09:00+00', 60);
+INSERT INTO session_participant (tutoring_session_id, student_id) VALUES (900050, 1);
+UPDATE student SET is_active = false WHERE student_id = 2;
+UPDATE session_participant SET student_id = 2 WHERE tutoring_session_id = 900050;
+ROLLBACK;
+
+-- R69 A new session for an inactive tutor
+-- Expected error: is inactive and cannot be given sessions
+BEGIN;
+SET LOCAL search_path TO brightpath;
+SET LOCAL brightpath.staff_user_id = '2';
+UPDATE tutor SET is_active = false WHERE tutor_id = 4;
+INSERT INTO tutoring_session (tutoring_session_id, tutor_id, subject_id, scheduled_start, duration_minutes)
+VALUES (900050, 4, 2, '2031-01-06 09:00+00', 60);
+ROLLBACK;
+
+-- R70 Handing a scheduled session to an inactive tutor
+-- Expected error: is inactive and cannot be given sessions
+BEGIN;
+SET LOCAL search_path TO brightpath;
+SET LOCAL brightpath.staff_user_id = '2';
+INSERT INTO tutoring_session (tutoring_session_id, tutor_id, subject_id, scheduled_start, duration_minutes)
+VALUES (900050, 4, 2, '2031-01-06 09:00+00', 60);
+UPDATE tutor SET is_active = false WHERE tutor_id = 3;
+UPDATE tutoring_session SET tutor_id = 3 WHERE tutoring_session_id = 900050;
+ROLLBACK;
