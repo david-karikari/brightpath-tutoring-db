@@ -131,7 +131,7 @@ psql -h localhost -U postgres -d brightpath_tutoring -v ON_ERROR_STOP=1 -f sql/u
    ./mvnw clean verify
    ```
 
-   - This runs 82 unit tests and 49 database integration tests.
+   - This runs 89 unit tests and 49 database integration tests.
    - The tests refuse any database whose name does not end in `_test`. Without the test configuration, the integration tests are skipped, not failed.
    - More detail: [`docs/TESTING.md`](docs/TESTING.md).
 

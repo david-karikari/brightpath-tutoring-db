@@ -44,8 +44,8 @@ If Docker becomes a standard part of the environment, `DatabaseTestSupport` is t
 | Naming | `*Test` | `*IT` |
 | Run by | Surefire, in `mvn test` | Failsafe, in `mvn verify` |
 | Database | None; JDBC objects are mocked | `brightpath_tutoring_test` |
-| Classes | `DatabaseConfigTest`, `TestDatabaseTest`, `ModelTest`, `JdbcSupportTest`, `StudentDaoImplTest`, `TutorDaoImplTest`, `MonthlyTutorSummaryDaoImplTest`, `MainTest` | `StudentDaoIT`, `TutorDaoIT`, `MonthlyTutorSummaryDaoIT`, `RealTransactionIT`, `MainIT` |
-| Count | 82 | 49 |
+| Classes | `DatabaseConfigTest`, `TestDatabaseTest`, `ModelTest`, `JdbcSupportTest`, `StudentDaoImplTest`, `TutorDaoImplTest`, `MonthlyTutorSummaryDaoImplTest`, `MainTest`, `DemoHistoryTest` | `StudentDaoIT`, `TutorDaoIT`, `MonthlyTutorSummaryDaoIT`, `RealTransactionIT`, `MainIT` |
+| Count | 89 | 49 |
 
 Test support classes, in `src/test/java` only:
 - **`TestDatabase`:** loads the test database settings, and refuses any database whose name doesn't end in `_test`.
@@ -117,7 +117,7 @@ It uses tutors. Because tutors are audited, it acts as its own SYSTEM staff user
 
 ## 5. What is covered
 
-### Unit tests (82)
+### Unit tests (89)
 - **`DatabaseConfigTest` (10):**
   - reads every setting from the file;
   - environment variables override the file;
@@ -152,6 +152,11 @@ It uses tutors. Because tutors are audited, it acts as its own SYSTEM staff user
   - when a step fails, the original failure reaches the caller and the demo records it created are still removed; a cleanup that also fails is reported on standard error without hiding the original failure;
   - the monthly report prints one line per tutor, or says the month has no sessions;
   - a refused connection becomes `DataAccessException`, keeping its cause.
+- **`DemoHistoryTest` (7):** `Main`'s helper that gives the demo tutor a subject link, with mocked JDBC objects:
+  - linking and removing commit, and linking returns the new subject's id;
+  - a missing generated subject id, a refused link or a refused removal is rolled back, never committed, and reported as `DataAccessException` keeping its cause;
+  - a failed rollback is attached to the original failure as a suppressed exception instead of replacing it;
+  - an unchecked failure is rolled back and passed on unwrapped.
 
 ### Integration tests (49)
 
@@ -183,7 +188,7 @@ It uses tutors. Because tutors are audited, it acts as its own SYSTEM staff user
 ./mvnw clean package
 ```
 
-- **`clean test`** runs the 82 unit tests. No database is needed.
+- **`clean test`** runs the 89 unit tests. No database is needed.
 - **`clean verify`** runs the unit tests, builds the jar, runs the 49 integration tests and writes the coverage report to `target/site/jacoco/index.html`.
 - **`clean package`** runs the unit tests and builds `target/brightpath-jdbc-1.0.0.jar`.
 
@@ -193,8 +198,8 @@ Run on Windows 11 with OpenJDK 25.0.5, Maven 3.9.16 (wrapper) and PostgreSQL 18.
 
 | Command | Total | Passed | Failed | Skipped |
 |---|---|---|---|---|
-| `./mvnw clean test` (unit) | 82 | 82 | 0 | 0 |
-| `./mvnw clean verify`: unit | 82 | 82 | 0 | 0 |
+| `./mvnw clean test` (unit) | 89 | 89 | 0 | 0 |
+| `./mvnw clean verify`: unit | 89 | 89 | 0 | 0 |
 | `./mvnw clean verify`: integration | 49 | 49 | 0 | 0 |
 | `./mvnw clean verify` with random ordering, two runs (before eight tests were added in the independent verification) | 91 each | 91 each | 0 | 0 |
 
@@ -211,11 +216,13 @@ The first unit test run had 2 failures out of 49 tests. Both were genuine defect
 
 | Scope | Instructions | Branches | Lines |
 |---|---|---|---|
-| Everything | 93.8% (1,735 / 1,850) | 92.0% (92 / 100) | 90.2% (340 / 377) |
+| Everything | 96.0% (1,776 / 1,850) | 93.0% (93 / 100) | 94.4% (356 / 377) |
 | Everything except `Main` | 97.0% (1,113 / 1,148) | 94.3% (83 / 88) | 96.1% (224 / 233) |
-| `Main` | 88.6% (622 / 702) | 75.0% (9 / 12) | 80.6% (116 / 144) |
+| `Main` | 94.4% (663 / 702) | 83.3% (10 / 12) | 91.7% (132 / 144) |
 
-- **`Main` is tested by `MainTest` and `MainIT`.** What remains uncovered is `main()` itself (loading `config/database.properties` and calling `System.exit`), the walkthrough's "unexpected: the delete succeeded" message, and the rollback paths of its demo-history helper.
+- **`Main` is tested by `MainTest`, `DemoHistoryTest` and `MainIT`.** Two parts stay uncovered, by design:
+  - `main()` itself, because it loads the production `config/database.properties` (a test would leave permanent audit entries there) and calls `System.exit`, which would stop the test run. `MainIT` runs everything else it does through `Main.run`.
+  - The "unexpected: the delete succeeded" message, which a correct schema never reaches because `ON DELETE RESTRICT` always refuses that delete. JaCoCo also reports the `delete` call above it as missed: the call always throws, and a line only counts as covered once execution gets past it.
 - **`MonthlyTutorSummaryDaoImpl` is fully covered,** and `JdbcSupport` and the student and tutor DAOs are above 97% of instructions.
 - **What's not covered:** the remaining gaps are mainly `catch` blocks for database failures that the tests don't provoke (a failure while deactivating, or while creating a student for reasons other than the audit foreign key).
 
