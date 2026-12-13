@@ -48,9 +48,9 @@ class TutorDaoIT extends DatabaseTestSupport {
         void insertsATutorWithoutAStaffUser() {
             Tutor created = tutors.create(new Tutor("Mr Ofori"));
 
-            assertNotNull(created.getId(), "the database should assign an id");
-            assertEquals(new Tutor(created.getId(), "Mr Ofori", null, true),
-                    tutors.findById(created.getId()).orElseThrow());
+            assertNotNull(created.id(), "the database should assign an id");
+            assertEquals(new Tutor(created.id(), "Mr Ofori", null, true),
+                    tutors.findById(created.id()).orElseThrow());
         }
 
         @Test
@@ -63,7 +63,7 @@ class TutorDaoIT extends DatabaseTestSupport {
                     WHERE entity_name = 'tutor'
                       AND entity_key::jsonb = jsonb_build_object('tutor_id', ?::bigint)
                       AND action = 'INSERT'
-                      AND changed_by = ?""", created.getId(), staffUserId));
+                      AND changed_by = ?""", created.id(), staffUserId));
         }
 
         @Test
@@ -72,7 +72,7 @@ class TutorDaoIT extends DatabaseTestSupport {
 
             Tutor created = tutors.create(new Tutor(null, "Mr Ofori", tutorLogin, true));
 
-            assertEquals(tutorLogin, tutors.findById(created.getId()).orElseThrow().getStaffUserId());
+            assertEquals(tutorLogin, tutors.findById(created.id()).orElseThrow().staffUserId());
         }
 
         @Test
@@ -137,7 +137,7 @@ class TutorDaoIT extends DatabaseTestSupport {
 
             assertEquals(countTutors(), all.size(), "every row should be returned");
             assertEquals(List.of(first, second),
-                    all.stream().map(Tutor::getId).filter(id -> id >= first).toList());
+                    all.stream().map(Tutor::id).filter(id -> id >= first).toList());
         }
 
         @Test
@@ -168,7 +168,7 @@ class TutorDaoIT extends DatabaseTestSupport {
 
             tutors.update(new Tutor(id, "Mr Ofori", null, true));
 
-            assertNull(tutors.findById(id).orElseThrow().getStaffUserId());
+            assertNull(tutors.findById(id).orElseThrow().staffUserId());
         }
 
         @Test

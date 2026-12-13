@@ -21,9 +21,9 @@ class ModelTest {
         Student student = new Student("Esi Quaye");
 
         assertAll(
-                () -> assertNull(student.getId()),
-                () -> assertEquals("Esi Quaye", student.getFullName()),
-                () -> assertTrue(student.isActive()));
+                () -> assertNull(student.id()),
+                () -> assertEquals("Esi Quaye", student.fullName()),
+                () -> assertTrue(student.active()));
     }
 
     @Test
@@ -31,10 +31,10 @@ class ModelTest {
         Tutor tutor = new Tutor("Ms Bonsu");
 
         assertAll(
-                () -> assertNull(tutor.getId()),
-                () -> assertEquals("Ms Bonsu", tutor.getFullName()),
-                () -> assertNull(tutor.getStaffUserId()),
-                () -> assertTrue(tutor.isActive()));
+                () -> assertNull(tutor.id()),
+                () -> assertEquals("Ms Bonsu", tutor.fullName()),
+                () -> assertNull(tutor.staffUserId()),
+                () -> assertTrue(tutor.active()));
     }
 
     @Test

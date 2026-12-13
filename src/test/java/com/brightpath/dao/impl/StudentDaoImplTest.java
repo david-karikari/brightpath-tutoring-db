@@ -130,7 +130,7 @@ class StudentDaoImplTest {
                 () -> new StudentDaoImpl(connections, 1).create(student));
 
         assertEquals("The database returned no generated student_id", thrown.getCause().getMessage());
-        assertNull(student.getId(), "no id may be set when none was returned");
+        assertNull(student.id(), "the record passed in keeps no id");
         verify(connection).rollback();
         verify(connection, never()).commit();
     }

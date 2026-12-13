@@ -92,11 +92,11 @@ class RealTransactionIT {
     void aCreatedTutorIsCommittedAndVisibleToOtherConnections() throws SQLException {
         Tutor created = tutors.create(new Tutor("Mr Commit-Check"));
         try {
-            assertEquals(1, countTutorsWithIdFromAnotherConnection(created.getId()));
+            assertEquals(1, countTutorsWithIdFromAnotherConnection(created.id()));
         } finally {
-            assertTrue(tutors.delete(created.getId()), "cleanup: the tutor created by this test must be deleted");
+            assertTrue(tutors.delete(created.id()), "cleanup: the tutor created by this test must be deleted");
         }
-        assertEquals(0, countTutorsWithIdFromAnotherConnection(created.getId()));
+        assertEquals(0, countTutorsWithIdFromAnotherConnection(created.id()));
     }
 
     /**

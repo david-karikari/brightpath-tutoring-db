@@ -117,7 +117,7 @@ class TutorDaoImplTest {
                 () -> new TutorDaoImpl(connections, 1).create(tutor));
 
         assertEquals("The database returned no generated tutor_id", thrown.getCause().getMessage());
-        assertNull(tutor.getId(), "no id may be set when none was returned");
+        assertNull(tutor.id(), "the record passed in keeps no id");
         verify(connection).rollback();
         verify(connection, never()).commit();
     }

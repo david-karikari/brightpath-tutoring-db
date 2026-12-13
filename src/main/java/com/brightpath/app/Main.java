@@ -85,21 +85,21 @@ public final class Main {
         Student demo = students.create(new Student("Demo Student (run " + RUN + ")"));
         try {
             System.out.println("Created:          " + demo);
-            System.out.println("Found by id:      " + students.findById(demo.getId()).orElseThrow());
+            System.out.println("Found by id:      " + students.findById(demo.id()).orElseThrow());
 
-            demo.setFullName("Demo Student, renamed (run " + RUN + ")");
-            System.out.println("Updated:          " + students.update(demo));
-            System.out.println("After update:     " + students.findById(demo.getId()).orElseThrow());
+            Student renamed = new Student(demo.id(), "Demo Student, renamed (run " + RUN + ")", demo.active());
+            System.out.println("Updated:          " + students.update(renamed));
+            System.out.println("After update:     " + students.findById(demo.id()).orElseThrow());
 
             System.out.println("All students:     " + students.findAll().size() + " records, including the demo student");
 
-            System.out.println("Deactivated:      " + students.deactivate(demo.getId()));
-            System.out.println("After deactivate: " + students.findById(demo.getId()).orElseThrow());
+            System.out.println("Deactivated:      " + students.deactivate(demo.id()));
+            System.out.println("After deactivate: " + students.findById(demo.id()).orElseThrow());
 
-            System.out.println("Deleted (no history): " + students.delete(demo.getId()));
-            System.out.println("Found after delete:   " + students.findById(demo.getId()).isPresent());
+            System.out.println("Deleted (no history): " + students.delete(demo.id()));
+            System.out.println("Found after delete:   " + students.findById(demo.id()).isPresent());
         } finally {
-            removeIfLeft(() -> students.findById(demo.getId()).isPresent(), () -> students.delete(demo.getId()));
+            removeIfLeft(() -> students.findById(demo.id()).isPresent(), () -> students.delete(demo.id()));
         }
     }
 
@@ -109,38 +109,38 @@ public final class Main {
         Long subjectId = null;
         try {
             System.out.println("Created:          " + demo);
-            System.out.println("Found by id:      " + tutors.findById(demo.getId()).orElseThrow());
+            System.out.println("Found by id:      " + tutors.findById(demo.id()).orElseThrow());
 
-            demo.setFullName("Demo Tutor, renamed (run " + RUN + ")");
-            System.out.println("Updated:          " + tutors.update(demo));
-            System.out.println("After update:     " + tutors.findById(demo.getId()).orElseThrow());
+            Tutor renamed = new Tutor(demo.id(), "Demo Tutor, renamed (run " + RUN + ")", demo.staffUserId(), demo.active());
+            System.out.println("Updated:          " + tutors.update(renamed));
+            System.out.println("After update:     " + tutors.findById(demo.id()).orElseThrow());
 
             System.out.println("All tutors:       " + tutors.findAll().size() + " records, including the demo tutor");
 
-            System.out.println("Deactivated:      " + tutors.deactivate(demo.getId()));
-            System.out.println("After deactivate: " + tutors.findById(demo.getId()).orElseThrow());
+            System.out.println("Deactivated:      " + tutors.deactivate(demo.id()));
+            System.out.println("After deactivate: " + tutors.findById(demo.id()).orElseThrow());
 
-            subjectId = history.linkToDemoSubject(demo.getId(), "Demo Subject (run " + RUN + ")");
+            subjectId = history.linkToDemoSubject(demo.id(), "Demo Subject (run " + RUN + ")");
             System.out.println("Gave the demo tutor a history: an UNVERIFIED link to demo subject " + subjectId);
             try {
-                tutors.delete(demo.getId());
+                tutors.delete(demo.id());
                 System.out.println("  Unexpected: the delete succeeded");
             } catch (RecordInUseException e) {
                 System.out.println("  Delete refused: " + e.getMessage());
             }
-            System.out.println("  Still there:    " + tutors.findById(demo.getId()).orElseThrow());
+            System.out.println("  Still there:    " + tutors.findById(demo.id()).orElseThrow());
 
-            history.removeDemoSubject(demo.getId(), subjectId);
+            history.removeDemoSubject(demo.id(), subjectId);
             subjectId = null;
             System.out.println("Removed the demo link and subject.");
-            System.out.println("Deleted (history removed): " + tutors.delete(demo.getId()));
-            System.out.println("Found after delete:        " + tutors.findById(demo.getId()).isPresent());
+            System.out.println("Deleted (history removed): " + tutors.delete(demo.id()));
+            System.out.println("Found after delete:        " + tutors.findById(demo.id()).isPresent());
         } finally {
             Long leftSubject = subjectId;
             if (leftSubject != null) {
-                removeIfLeft(() -> true, () -> history.removeDemoSubject(demo.getId(), leftSubject));
+                removeIfLeft(() -> true, () -> history.removeDemoSubject(demo.id(), leftSubject));
             }
-            removeIfLeft(() -> tutors.findById(demo.getId()).isPresent(), () -> tutors.delete(demo.getId()));
+            removeIfLeft(() -> tutors.findById(demo.id()).isPresent(), () -> tutors.delete(demo.id()));
         }
     }
 
