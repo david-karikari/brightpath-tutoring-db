@@ -58,9 +58,9 @@ public class TutorDaoImpl implements TutorDao {
         try {
             long id = jdbc.write(connection -> {
                 try (PreparedStatement statement = connection.prepareStatement(INSERT)) {
-                    statement.setString(1, tutor.getFullName());
-                    setNullableLong(statement, 2, tutor.getStaffUserId());
-                    statement.setBoolean(3, tutor.isActive());
+                    statement.setString(1, tutor.fullName());
+                    setNullableLong(statement, 2, tutor.staffUserId());
+                    statement.setBoolean(3, tutor.active());
                     try (ResultSet keys = statement.executeQuery()) {
                         if (!keys.next()) {
                             throw new SQLException("The database returned no generated tutor_id");
@@ -69,10 +69,9 @@ public class TutorDaoImpl implements TutorDao {
                     }
                 }
             });
-            tutor.setId(id);
-            return tutor;
+            return new Tutor(id, tutor.fullName(), tutor.staffUserId(), tutor.active());
         } catch (SQLException e) {
-            throw JdbcSupport.failure("Failed to create tutor " + tutor.getFullName(), e);
+            throw JdbcSupport.failure("Failed to create tutor " + tutor.fullName(), e);
         }
     }
 
@@ -104,22 +103,22 @@ public class TutorDaoImpl implements TutorDao {
 
     @Override
     public boolean update(Tutor tutor) {
-        if (tutor.getId() == null) {
+        if (tutor.id() == null) {
             throw new IllegalArgumentException("Cannot update a tutor that has no id");
         }
         requireName(tutor);
         try {
             return jdbc.write(connection -> {
                 try (PreparedStatement statement = connection.prepareStatement(UPDATE)) {
-                    statement.setString(1, tutor.getFullName());
-                    setNullableLong(statement, 2, tutor.getStaffUserId());
-                    statement.setBoolean(3, tutor.isActive());
-                    statement.setLong(4, tutor.getId());
+                    statement.setString(1, tutor.fullName());
+                    setNullableLong(statement, 2, tutor.staffUserId());
+                    statement.setBoolean(3, tutor.active());
+                    statement.setLong(4, tutor.id());
                     return statement.executeUpdate() == 1;
                 }
             });
         } catch (SQLException e) {
-            throw JdbcSupport.failure("Failed to update tutor " + tutor.getId(), e);
+            throw JdbcSupport.failure("Failed to update tutor " + tutor.id(), e);
         }
     }
 
@@ -170,7 +169,7 @@ public class TutorDaoImpl implements TutorDao {
     }
 
     private static void requireName(Tutor tutor) {
-        if (tutor.getFullName() == null || tutor.getFullName().isBlank()) {
+        if (tutor.fullName() == null || tutor.fullName().isBlank()) {
             throw new IllegalArgumentException("A tutor needs a full name");
         }
     }

@@ -54,23 +54,23 @@ class StudentDaoIT extends DatabaseTestSupport {
         void insertsTheStudentAndAssignsAnId() {
             Student created = students.create(new Student("Akosua Ampofo"));
 
-            assertNotNull(created.getId(), "the database should assign an id");
-            assertEquals(new Student(created.getId(), "Akosua Ampofo", true),
-                    students.findById(created.getId()).orElseThrow());
+            assertNotNull(created.id(), "the database should assign an id");
+            assertEquals(new Student(created.id(), "Akosua Ampofo", true),
+                    students.findById(created.id()).orElseThrow());
         }
 
         @Test
         void storesAStudentCreatedAsInactive() {
             Student created = students.create(new Student(null, "Yaw Darko", false));
 
-            assertFalse(students.findById(created.getId()).orElseThrow().isActive());
+            assertFalse(students.findById(created.id()).orElseThrow().active());
         }
 
         @Test
         void recordsTheInsertInTheAuditLogUnderTheConfiguredStaffUser() throws SQLException {
             Student created = students.create(new Student("Akosua Ampofo"));
 
-            assertEquals(1, auditEntries(created.getId(), "INSERT", staffUserId));
+            assertEquals(1, auditEntries(created.id(), "INSERT", staffUserId));
         }
 
         @Test
@@ -122,7 +122,7 @@ class StudentDaoIT extends DatabaseTestSupport {
 
             assertEquals(countStudents(), all.size(), "every row should be returned");
             assertEquals(List.of(first, second, third),
-                    all.stream().map(Student::getId).filter(id -> id >= first).toList());
+                    all.stream().map(Student::id).filter(id -> id >= first).toList());
             assertTrue(isSortedById(all), "students should be ordered by id: " + all);
         }
 
@@ -135,7 +135,7 @@ class StudentDaoIT extends DatabaseTestSupport {
 
         private boolean isSortedById(List<Student> list) {
             for (int i = 1; i < list.size(); i++) {
-                if (list.get(i - 1).getId() >= list.get(i).getId()) {
+                if (list.get(i - 1).id() >= list.get(i).id()) {
                     return false;
                 }
             }

@@ -57,8 +57,8 @@ public class StudentDaoImpl implements StudentDao {
         try {
             long id = jdbc.write(connection -> {
                 try (PreparedStatement statement = connection.prepareStatement(INSERT)) {
-                    statement.setString(1, student.getFullName());
-                    statement.setBoolean(2, student.isActive());
+                    statement.setString(1, student.fullName());
+                    statement.setBoolean(2, student.active());
                     try (ResultSet keys = statement.executeQuery()) {
                         if (!keys.next()) {
                             throw new SQLException("The database returned no generated student_id");
@@ -67,10 +67,9 @@ public class StudentDaoImpl implements StudentDao {
                     }
                 }
             });
-            student.setId(id);
-            return student;
+            return new Student(id, student.fullName(), student.active());
         } catch (SQLException e) {
-            throw JdbcSupport.failure("Failed to create student " + student.getFullName(), e);
+            throw JdbcSupport.failure("Failed to create student " + student.fullName(), e);
         }
     }
 
@@ -102,21 +101,21 @@ public class StudentDaoImpl implements StudentDao {
 
     @Override
     public boolean update(Student student) {
-        if (student.getId() == null) {
+        if (student.id() == null) {
             throw new IllegalArgumentException("Cannot update a student that has no id");
         }
         requireName(student);
         try {
             return jdbc.write(connection -> {
                 try (PreparedStatement statement = connection.prepareStatement(UPDATE)) {
-                    statement.setString(1, student.getFullName());
-                    statement.setBoolean(2, student.isActive());
-                    statement.setLong(3, student.getId());
+                    statement.setString(1, student.fullName());
+                    statement.setBoolean(2, student.active());
+                    statement.setLong(3, student.id());
                     return statement.executeUpdate() == 1;
                 }
             });
         } catch (SQLException e) {
-            throw JdbcSupport.failure("Failed to update student " + student.getId(), e);
+            throw JdbcSupport.failure("Failed to update student " + student.id(), e);
         }
     }
 
@@ -157,7 +156,7 @@ public class StudentDaoImpl implements StudentDao {
     }
 
     private static void requireName(Student student) {
-        if (student.getFullName() == null || student.getFullName().isBlank()) {
+        if (student.fullName() == null || student.fullName().isBlank()) {
             throw new IllegalArgumentException("A student needs a full name");
         }
     }
