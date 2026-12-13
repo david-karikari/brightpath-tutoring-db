@@ -44,8 +44,8 @@ If Docker becomes a standard part of the environment, `DatabaseTestSupport` is t
 | Naming | `*Test` | `*IT` |
 | Run by | Surefire, in `mvn test` | Failsafe, in `mvn verify` |
 | Database | None; JDBC objects are mocked | `brightpath_tutoring_test` |
-| Classes | `DatabaseConfigTest`, `TestDatabaseTest`, `ModelTest`, `JdbcSupportTest`, `StudentDaoImplTest`, `TutorDaoImplTest`, `MonthlyTutorSummaryDaoImplTest` | `StudentDaoIT`, `TutorDaoIT`, `MonthlyTutorSummaryDaoIT`, `RealTransactionIT` |
-| Count | 71 | 47 |
+| Classes | `DatabaseConfigTest`, `TestDatabaseTest`, `ModelTest`, `JdbcSupportTest`, `StudentDaoImplTest`, `TutorDaoImplTest`, `MonthlyTutorSummaryDaoImplTest`, `MainTest`, `DemoHistoryTest` | `StudentDaoIT`, `TutorDaoIT`, `MonthlyTutorSummaryDaoIT`, `RealTransactionIT`, `MainIT` |
+| Count | 89 | 49 |
 
 Test support classes, in `src/test/java` only:
 - **`TestDatabase`:** loads the test database settings, and refuses any database whose name doesn't end in `_test`.
@@ -117,7 +117,7 @@ It uses tutors. Because tutors are audited, it acts as its own SYSTEM staff user
 
 ## 5. What is covered
 
-### Unit tests (71)
+### Unit tests (89)
 - **`DatabaseConfigTest` (10):**
   - reads every setting from the file;
   - environment variables override the file;
@@ -146,8 +146,19 @@ It uses tutors. Because tutors are audited, it acts as its own SYSTEM staff user
   - other failures stay a plain `DataAccessException`;
   - a connection failure on a read or a write is wrapped as a plain `DataAccessException`, keeping its cause.
 - **`MonthlyTutorSummaryDaoImplTest` (3):** a missing month is rejected before any connection is opened; the month is bound as its first day and every column is mapped; a connection failure becomes `DataAccessException`, keeping its cause.
+- **`MainTest` (11):** the walkthrough's steps with mocked DAOs:
+  - the student and tutor steps create, rename, deactivate and delete only their own demo record, in that order, and the rename keeps the demo record's id;
+  - the tutor step shows the refused delete, removes the demo link and subject, then deletes the tutor;
+  - when a step fails, the original failure reaches the caller and the demo records it created are still removed; a cleanup that also fails is reported on standard error without hiding the original failure;
+  - the monthly report prints one line per tutor, or says the month has no sessions;
+  - a refused connection becomes `DataAccessException`, keeping its cause.
+- **`DemoHistoryTest` (7):** `Main`'s helper that gives the demo tutor a subject link, with mocked JDBC objects:
+  - linking and removing commit, and linking returns the new subject's id;
+  - a missing generated subject id, a refused link or a refused removal is rolled back, never committed, and reported as `DataAccessException` keeping its cause;
+  - a failed rollback is attached to the original failure as a suppressed exception instead of replacing it;
+  - an unchecked failure is rolled back and passed on unwrapped.
 
-### Integration tests (47)
+### Integration tests (49)
 
 | | `StudentDaoIT` (22) | `TutorDaoIT` (20) |
 |---|---|---|
@@ -158,6 +169,8 @@ It uses tutors. Because tutors are audited, it acts as its own SYSTEM staff user
 | **Deactivate** | Marked inactive and kept. Unknown id returns `false`. | The same. |
 
 **`MonthlyTutorSummaryDaoIT` (3):** for a tutor with one booked session and one cancelled session in March 2032, the report shows 1 still scheduled, 1 cancelled, nothing delivered and no revenue; a month with sessions lists every tutor exactly once; a month with none returns an empty list.
+
+**`MainIT` (2):** runs the whole walkthrough (`Main.run`) inside one rolled-back transaction. No demo student, tutor, subject or link is left behind, the delete of the tutor with a history is refused, nothing is printed to standard error, and the run writes exactly the twelve audit entries its documentation describes (four each for the student and tutor, two each for the subject and link).
 
 **`RealTransactionIT` (2):** a created tutor is committed and visible from another connection, then deleted. A failed create leaves nothing committed. That test cannot show that `rollback()` is called, because PostgreSQL discards a failed statement anyway; `JdbcSupportTest` checks the rollback call.
 
@@ -175,8 +188,8 @@ It uses tutors. Because tutors are audited, it acts as its own SYSTEM staff user
 ./mvnw clean package
 ```
 
-- **`clean test`** runs the 71 unit tests. No database is needed.
-- **`clean verify`** runs the unit tests, builds the jar, runs the 47 integration tests and writes the coverage report to `target/site/jacoco/index.html`.
+- **`clean test`** runs the 89 unit tests. No database is needed.
+- **`clean verify`** runs the unit tests, builds the jar, runs the 49 integration tests and writes the coverage report to `target/site/jacoco/index.html`.
 - **`clean package`** runs the unit tests and builds `target/brightpath-jdbc-1.0.0.jar`.
 
 ## 7. Results
@@ -185,9 +198,9 @@ Run on Windows 11 with OpenJDK 25.0.5, Maven 3.9.16 (wrapper) and PostgreSQL 18.
 
 | Command | Total | Passed | Failed | Skipped |
 |---|---|---|---|---|
-| `./mvnw clean test` (unit) | 71 | 71 | 0 | 0 |
-| `./mvnw clean verify`: unit | 71 | 71 | 0 | 0 |
-| `./mvnw clean verify`: integration | 47 | 47 | 0 | 0 |
+| `./mvnw clean test` (unit) | 89 | 89 | 0 | 0 |
+| `./mvnw clean verify`: unit | 89 | 89 | 0 | 0 |
+| `./mvnw clean verify`: integration | 49 | 49 | 0 | 0 |
 | `./mvnw clean verify` with random ordering, two runs (before eight tests were added in the independent verification) | 91 each | 91 each | 0 | 0 |
 
 `clean verify` and `clean package` both ended in `BUILD SUCCESS` and produced `target/brightpath-jdbc-1.0.0.jar`.
@@ -203,12 +216,15 @@ The first unit test run had 2 failures out of 49 tests. Both were genuine defect
 
 | Scope | Instructions | Branches | Lines |
 |---|---|---|---|
-| Everything | 62.7% | 82.8% | 61.1% |
-| Everything except `Main` | 95.2% (1,263 / 1,326) | 91.8% (101 / 110) | 91.9% (261 / 284) |
+| Everything | 96.0% (1,776 / 1,850) | 93.0% (93 / 100) | 94.4% (356 / 377) |
+| Everything except `Main` | 97.0% (1,113 / 1,148) | 94.3% (83 / 88) | 96.1% (224 / 233) |
+| `Main` | 94.4% (663 / 702) | 83.3% (10 / 12) | 91.7% (132 / 144) |
 
-- **`Main` has no tests.** It is a walkthrough script rather than logic, and it was run by hand instead (see JDBC_IMPLEMENTATION.md).
+- **`Main` is tested by `MainTest`, `DemoHistoryTest` and `MainIT`.** Two parts stay uncovered, by design:
+  - `main()` itself, because it loads the production `config/database.properties` (a test would leave permanent audit entries there) and calls `System.exit`, which would stop the test run. `MainIT` runs everything else it does through `Main.run`.
+  - The "unexpected: the delete succeeded" message, which a correct schema never reaches because `ON DELETE RESTRICT` always refuses that delete. JaCoCo also reports the `delete` call above it as missed: the call always throws, and a line only counts as covered once execution gets past it.
 - **`MonthlyTutorSummaryDaoImpl` is fully covered,** and `JdbcSupport` and the student and tutor DAOs are above 97% of instructions.
-- **What's not covered:** the remaining gaps are mainly `catch` blocks for database failures that the tests don't provoke (a failure while deactivating, or while creating a student for reasons other than the audit foreign key), plus parts of the models' `equals`.
+- **What's not covered:** the remaining gaps are mainly `catch` blocks for database failures that the tests don't provoke (a failure while deactivating, or while creating a student for reasons other than the audit foreign key).
 
 High coverage shows which code ran, not that it is correct. The assertions are what check the behaviour.
 
@@ -218,5 +234,5 @@ High coverage shows which code ran, not that it is correct. The assertions are w
 - **The test database can fall behind the schema.** It is built from `sql/schema.sql` when the script is run. If the schema changes, rerun `create_test_database.sql`.
 - **Most integration tests never really commit.** Their commits are savepoints inside a rolled-back transaction. Only `RealTransactionIT` exercises real commits, and only for one tutor per run: every committed change leaves audit entries that can never be deleted.
 - **Concurrency isn't tested.** For example, two users updating the same student at once. The DAOs don't lock or check versions, so the later save wins.
-- **`Main` and `DatabaseConnection`'s connection settings are only exercised indirectly.** `DatabaseConnection` is used by `RealTransactionIT`, which connects through it with the password left empty, so through the pgpass file. There is no test for a configured password.
+- **`main()` and `DatabaseConnection`'s connection settings are only exercised indirectly.** `MainIT` runs everything `main()` does except loading the production configuration and exiting. `DatabaseConnection` is used by `RealTransactionIT`, which connects through it with the password left empty, so through the pgpass file. There is no test for a configured password.
 - **Session-level history isn't used as a fixture.** Booking a session needs tutors, subjects, qualifications and the double-booking rules. The delete-protection tests use simpler references instead (a rate for a student, a subject link for a tutor), which are enforced the same way (`ON DELETE RESTRICT`).

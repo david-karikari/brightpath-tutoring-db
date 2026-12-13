@@ -50,15 +50,9 @@ public final class Main {
 
     public static void main(String[] args) {
         DatabaseConfig config = DatabaseConfig.load(DatabaseConfig.DEFAULT_FILE);
-        DatabaseConnection database = new DatabaseConnection(config);
 
         try {
-            printConnection(database);
-            showStudentCrud(new StudentDaoImpl(database, config.staffUserId()));
-            showTutorCrud(new TutorDaoImpl(database, config.staffUserId()), new DemoHistory(database, config.staffUserId()));
-            showMonthlyReport(new MonthlyTutorSummaryDaoImpl(database), REPORT_MONTH);
-            System.out.println();
-            System.out.println("Finished.");
+            run(new DatabaseConnection(config), config.staffUserId());
         } catch (DataAccessException e) {
             System.err.println("Failed: " + e.getMessage());
             if (e.getCause() != null) {
@@ -68,7 +62,17 @@ public final class Main {
         }
     }
 
-    private static void printConnection(DatabaseConnection database) {
+    /** Runs the whole walkthrough, recording every change under the given staff user. */
+    static void run(ConnectionProvider database, long staffUserId) {
+        printConnection(database);
+        showStudentCrud(new StudentDaoImpl(database, staffUserId));
+        showTutorCrud(new TutorDaoImpl(database, staffUserId), new DemoHistory(database, staffUserId));
+        showMonthlyReport(new MonthlyTutorSummaryDaoImpl(database), REPORT_MONTH);
+        System.out.println();
+        System.out.println("Finished.");
+    }
+
+    static void printConnection(ConnectionProvider database) {
         heading("Connection");
         try (Connection connection = database.getConnection()) {
             DatabaseMetaData meta = connection.getMetaData();
@@ -80,7 +84,7 @@ public final class Main {
         }
     }
 
-    private static void showStudentCrud(StudentDao students) {
+    static void showStudentCrud(StudentDao students) {
         heading("Students");
         Student demo = students.create(new Student("Demo Student (run " + RUN + ")"));
         try {
@@ -103,7 +107,7 @@ public final class Main {
         }
     }
 
-    private static void showTutorCrud(TutorDao tutors, DemoHistory history) {
+    static void showTutorCrud(TutorDao tutors, DemoHistory history) {
         heading("Tutors");
         Tutor demo = tutors.create(new Tutor("Demo Tutor (run " + RUN + ")"));
         Long subjectId = null;
@@ -144,7 +148,7 @@ public final class Main {
         }
     }
 
-    private static void showMonthlyReport(MonthlyTutorSummaryDao report, YearMonth month) {
+    static void showMonthlyReport(MonthlyTutorSummaryDao report, YearMonth month) {
         heading("Monthly tutor summary, " + month);
         List<MonthlyTutorSummary> rows = report.findByMonth(month);
         if (rows.isEmpty()) {
@@ -161,7 +165,7 @@ public final class Main {
     }
 
     /** Deletes a demo record that a failed step left behind, without hiding the original failure. */
-    private static void removeIfLeft(BooleanSupplier stillThere, Runnable delete) {
+    static void removeIfLeft(BooleanSupplier stillThere, Runnable delete) {
         try {
             if (stillThere.getAsBoolean()) {
                 delete.run();
@@ -181,7 +185,7 @@ public final class Main {
      * tutor-subject link. Every statement is parameterised, and each change runs in its own
      * transaction under the configured staff user, because {@code tutor_subject} is audited.
      */
-    private static final class DemoHistory {
+    static class DemoHistory {
 
         private static final String SET_STAFF_USER = "SELECT set_config('brightpath.staff_user_id', ?, true)";
         private static final String INSERT_SUBJECT =
